@@ -7,7 +7,7 @@
 <style>
   html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#05080c;}
   canvas{display:block;width:100%;height:100%;touch-action:none;}
-  #panel{position:fixed;left:50%;margin-left:-118px;top:8px;width:236px;background:rgba(14,18,24,.84);color:#c9d6e0;
+  #panel{position:fixed;left:8px;right:8px;bottom:96px;max-height:52vh;overflow-y:auto;background:rgba(14,18,24,.84);color:#c9d6e0;
     font:11px/1.7 ui-monospace,SFMono-Regular,monospace;padding:8px 10px;border-radius:10px;
     width:160px;user-select:none;z-index:10;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);}
   #panel h3{margin:0 0 6px;font-size:11px;color:#8fa8bb;font-weight:400;
@@ -16,12 +16,16 @@
   #panel .row span{width:46px;color:#7e93a6;flex:none;}
   #panel input[type=range]{flex:1;height:14px;margin:0;}
   #panel.fold .body{display:none;}
+#panel .row{display:flex;align-items:center;gap:8px;font-size:11px;margin:2px 0;}
+#panel .row label{flex:none;width:62px;color:#8fa3b8;}
+#panel .row input[type=range]{flex:1;min-width:0;width:auto;}
+#panel .val{flex:none;width:26px;text-align:right;color:#5d7285;font-size:10px;font-variant-numeric:tabular-nums;}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="panel">
-  <h3><span>海（可拖动）</span><span id="ver" style="color:#5d7285;font-size:10px;letter-spacing:0;font-weight:400">v21 · 22:02</span><span id="fold">−</span></h3>
+  <h3><span>海（可拖动）</span><span id="ver" style="color:#5d7285;font-size:10px;letter-spacing:0;font-weight:400">v22 · 22:07</span><span id="fold">−</span></h3>
   <div class="body">
     <div class="row"><span>浪高</span><input type="range" id="pAmp" min="0" max="220" value="100"></div>
     <div class="row"><span>风</span><input type="range" id="pWind" min="0" max="200" value="100"></div>
@@ -29,12 +33,12 @@
     <div class="row"><span>太阳高</span><input type="range" id="pSunY" min="0" max="100" value="42"></div>
     <div class="row"><span>雾</span><input type="range" id="pHaze" min="0" max="100" value="32"></div>
     <div class="row"><span>站位</span><input type="range" id="pDist" min="-30" max="60" value="0"></div>
-    <div class="row"><span>浪1</span><input type="range" id="pW0" min="0" max="220" value="100"></div>
-    <div class="row"><span>浪2</span><input type="range" id="pW1" min="0" max="220" value="100"></div>
-    <div class="row"><span>浪3</span><input type="range" id="pW2" min="0" max="220" value="100"></div>
-    <div class="row"><span>浪4</span><input type="range" id="pW3" min="0" max="220" value="100"></div>
-    <div class="row"><span>浪5</span><input type="range" id="pW4" min="0" max="220" value="100"></div>
-    <div class="row"><span>浪6</span><input type="range" id="pW5" min="0" max="220" value="100"></div>
+    <div class="row"><label>波1 96°</label><input type="range" id="pW0" min="0" max="100" value="100"><span class="val" id="vW0">100</span></div>
+    <div class="row"><label>波2 104°</label><input type="range" id="pW1" min="0" max="100" value="100"><span class="val" id="vW1">100</span></div>
+    <div class="row"><label>波3 84°</label><input type="range" id="pW2" min="0" max="100" value="100"><span class="val" id="vW2">100</span></div>
+    <div class="row"><label>波4 112°</label><input type="range" id="pW3" min="0" max="100" value="100"><span class="val" id="vW3">100</span></div>
+    <div class="row"><label>波5 74°</label><input type="range" id="pW4" min="0" max="100" value="100"><span class="val" id="vW4">100</span></div>
+    <div class="row"><label>波6 120°</label><input type="range" id="pW5" min="0" max="100" value="100"><span class="val" id="vW5">100</span></div>
   </div>
 </div>
 <script>
@@ -54,7 +58,12 @@ var wmap = { pW0:0, pW1:1, pW2:2, pW3:3, pW4:4, pW5:5 };
 Object.keys(map).concat(Object.keys(wmap)).forEach(function(id){
   var el = document.getElementById(id);
   el.addEventListener('input', function(){
-    if(wmap[id] !== undefined){ P.w[wmap[id]] = +el.value; return; }
+    if(wmap[id] !== undefined){
+      P.w[wmap[id]] = +el.value;
+      var vv = document.getElementById('vW' + wmap[id]);
+      if(vv) vv.textContent = el.value;
+      return;
+    }
     P[map[id]] = +el.value;
   });
 });
