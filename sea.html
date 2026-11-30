@@ -21,7 +21,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="panel">
-  <h3><span>海（可拖动）</span><span id="ver" style="color:#5d7285;font-size:10px;letter-spacing:0;font-weight:400">v13 · 20:57</span><span id="fold">−</span></h3>
+  <h3><span>海（可拖动）</span><span id="ver" style="color:#5d7285;font-size:10px;letter-spacing:0;font-weight:400">v14 · 21:02</span><span id="fold">−</span></h3>
   <div class="body">
     <div class="row"><span>浪高</span><input type="range" id="pAmp" min="0" max="220" value="100"></div>
     <div class="row"><span>风</span><input type="range" id="pWind" min="0" max="200" value="100"></div>
@@ -249,15 +249,6 @@ void main(){
     float ampScale = ampK * (0.26 + shoal * 0.42);
 
     vec2 g = waveGrad(wp.xz, uTime, distW) * ampScale;
-
-    // 高频小皱纹：真实海面的反光是碎的，靠这一层打散
-    float microK = clamp(1.0 - distW / 34.0, 0.0, 1.0);
-    vec2 micro = vec2(
-      vnoise(wp.xz * 13.0 + vec2(uTime * 0.55, 0.0)) - 0.5,
-      vnoise(wp.xz * 13.0 + vec2(0.0, -uTime * 0.55) + 37.0) - 0.5
-    );
-    g += micro * 2.4 * microK * ampK;
-
     vec3 N = normalize(vec3(-g.x * 0.95, 1.0, -g.y * 0.95));
 
     vec3 V = normalize(camPos - wp);
