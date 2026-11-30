@@ -20,12 +20,17 @@
 #panel .row label{flex:none;width:62px;color:#8fa3b8;}
 #panel .row input[type=range]{flex:1;min-width:0;width:auto;}
 #panel .val{flex:none;width:26px;text-align:right;color:#5d7285;font-size:10px;font-variant-numeric:tabular-nums;}
+#panel details{margin:3px 0;border-top:1px solid rgba(120,140,160,.18);padding-top:3px;}
+#panel summary{font-size:11px;color:#7f95aa;cursor:pointer;padding:2px 0;list-style:none;}
+#panel summary::-webkit-details-marker{display:none;}
+#panel summary:before{content:'▸ ';color:#5d7285;}
+#panel details[open] summary:before{content:'▾ ';}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="panel">
-  <h3><span>海（可拖动）</span><span id="ver" style="color:#5d7285;font-size:10px;letter-spacing:0;font-weight:400">v22 · 22:07</span><span id="fold">−</span></h3>
+  <h3><span>海（可拖动）</span><span id="ver" style="color:#5d7285;font-size:10px;letter-spacing:0;font-weight:400">v23 · 22:09</span><span id="fold">−</span></h3>
   <div class="body">
     <div class="row"><span>浪高</span><input type="range" id="pAmp" min="0" max="220" value="100"></div>
     <div class="row"><span>风</span><input type="range" id="pWind" min="0" max="200" value="100"></div>
@@ -33,12 +38,30 @@
     <div class="row"><span>太阳高</span><input type="range" id="pSunY" min="0" max="100" value="42"></div>
     <div class="row"><span>雾</span><input type="range" id="pHaze" min="0" max="100" value="32"></div>
     <div class="row"><span>站位</span><input type="range" id="pDist" min="-30" max="60" value="0"></div>
-    <div class="row"><label>波1 96°</label><input type="range" id="pW0" min="0" max="100" value="100"><span class="val" id="vW0">100</span></div>
-    <div class="row"><label>波2 104°</label><input type="range" id="pW1" min="0" max="100" value="100"><span class="val" id="vW1">100</span></div>
-    <div class="row"><label>波3 84°</label><input type="range" id="pW2" min="0" max="100" value="100"><span class="val" id="vW2">100</span></div>
-    <div class="row"><label>波4 112°</label><input type="range" id="pW3" min="0" max="100" value="100"><span class="val" id="vW3">100</span></div>
-    <div class="row"><label>波5 74°</label><input type="range" id="pW4" min="0" max="100" value="100"><span class="val" id="vW4">100</span></div>
-    <div class="row"><label>波6 120°</label><input type="range" id="pW5" min="0" max="100" value="100"><span class="val" id="vW5">100</span></div>
+    <details><summary>波形（振幅）</summary>
+      <div class="row"><label>波1</label><input type="range" id="pW0" min="0" max="100" value="100"><span class="val" id="vW0">100</span></div>
+      <div class="row"><label>波2</label><input type="range" id="pW1" min="0" max="100" value="100"><span class="val" id="vW1">100</span></div>
+      <div class="row"><label>波3</label><input type="range" id="pW2" min="0" max="100" value="100"><span class="val" id="vW2">100</span></div>
+      <div class="row"><label>波4</label><input type="range" id="pW3" min="0" max="100" value="100"><span class="val" id="vW3">100</span></div>
+      <div class="row"><label>波5</label><input type="range" id="pW4" min="0" max="100" value="100"><span class="val" id="vW4">100</span></div>
+      <div class="row"><label>波6</label><input type="range" id="pW5" min="0" max="100" value="100"><span class="val" id="vW5">100</span></div>
+    </details>
+    <details><summary>方向（角度）</summary>
+      <div class="row"><label>波1</label><input type="range" id="pA0" min="0" max="360" value="96"><span class="val" id="vA0">96</span></div>
+      <div class="row"><label>波2</label><input type="range" id="pA1" min="0" max="360" value="104"><span class="val" id="vA1">104</span></div>
+      <div class="row"><label>波3</label><input type="range" id="pA2" min="0" max="360" value="84"><span class="val" id="vA2">84</span></div>
+      <div class="row"><label>波4</label><input type="range" id="pA3" min="0" max="360" value="112"><span class="val" id="vA3">112</span></div>
+      <div class="row"><label>波5</label><input type="range" id="pA4" min="0" max="360" value="74"><span class="val" id="vA4">74</span></div>
+      <div class="row"><label>波6</label><input type="range" id="pA5" min="0" max="360" value="120"><span class="val" id="vA5">120</span></div>
+    </details>
+    <details><summary>波长（米）</summary>
+      <div class="row"><label>波1</label><input type="range" id="pL0" min="10" max="200" value="30"><span class="val" id="vL0">30</span></div>
+      <div class="row"><label>波2</label><input type="range" id="pL1" min="10" max="200" value="15"><span class="val" id="vL1">15</span></div>
+      <div class="row"><label>波3</label><input type="range" id="pL2" min="10" max="200" value="8.0"><span class="val" id="vL2">8.0</span></div>
+      <div class="row"><label>波4</label><input type="range" id="pL3" min="10" max="200" value="4.2"><span class="val" id="vL3">4.2</span></div>
+      <div class="row"><label>波5</label><input type="range" id="pL4" min="10" max="200" value="2.2"><span class="val" id="vL4">2.2</span></div>
+      <div class="row"><label>波6</label><input type="range" id="pL5" min="10" max="200" value="1.2"><span class="val" id="vL5">1.2</span></div>
+    </details>
   </div>
 </div>
 <script>
@@ -52,18 +75,17 @@ if(!gl){
   return;
 }
 
-var P = { amp:100, wind:100, foam:100, sunY:42, haze:32, dist:0, w:[100,100,100,100,100,100] };
+var P = { amp:100, wind:100, foam:100, sunY:42, haze:32, dist:0, w:[100,100,100,100,100,100], a:[96,104,84,112,74,120], l:[30,15,8,4.2,2.2,1.2] };
 var map = { pAmp:'amp', pWind:'wind', pFoam:'foam', pSunY:'sunY', pHaze:'haze', pDist:'dist' };
-var wmap = { pW0:0, pW1:1, pW2:2, pW3:3, pW4:4, pW5:5 };
-Object.keys(map).concat(Object.keys(wmap)).forEach(function(id){
+var wmap = {}; var amap = {}; var lmap = {};
+for(var qi=0; qi<6; qi++){ wmap['pW'+qi]=qi; amap['pA'+qi]=qi; lmap['pL'+qi]=qi; }
+Object.keys(map).concat(Object.keys(wmap), Object.keys(amap), Object.keys(lmap)).forEach(function(id){
   var el = document.getElementById(id);
   el.addEventListener('input', function(){
-    if(wmap[id] !== undefined){
-      P.w[wmap[id]] = +el.value;
-      var vv = document.getElementById('vW' + wmap[id]);
-      if(vv) vv.textContent = el.value;
-      return;
-    }
+    var vv;
+    if(wmap[id] !== undefined){ P.w[wmap[id]] = +el.value; vv = document.getElementById('vW'+wmap[id]); if(vv) vv.textContent = el.value; return; }
+    if(amap[id] !== undefined){ P.a[amap[id]] = +el.value; vv = document.getElementById('vA'+amap[id]); if(vv) vv.textContent = el.value; return; }
+    if(lmap[id] !== undefined){ P.l[lmap[id]] = +el.value; vv = document.getElementById('vL'+lmap[id]); if(vv) vv.textContent = el.value; return; }
     P[map[id]] = +el.value;
   });
 });
@@ -91,6 +113,8 @@ uniform float uYaw;
 uniform float uPitch;
 uniform float uDist;
 uniform float uWaveW[6];
+uniform float uWaveA[6];
+uniform float uWaveL[6];
 
 const float PI  = 3.14159265359;
 const float TAU = 6.28318530718;
@@ -110,8 +134,8 @@ const vec3 SAND_DRY  = vec3(0.360, 0.300, 0.235);
 
 // 六个 Gerstner 波：方向角(度) / 波长(m) / 振幅权重 / 时间速度
 // 主波朝岸（+z 方向 = 从海里推向观察者）
-const float WA[6] = float[6]( 96.0, 104.0,  84.0, 112.0,  74.0, 120.0);
-const float WL[6] = float[6]( 30.0,  15.0,   8.0,   4.2,   2.2,   1.2);
+
+
 const float WW[6] = float[6]( 0.35,  0.22,  0.14,  0.09,  0.06,  0.04);
 const float WS[6] = float[6]( 0.80,  1.10,  1.40,  1.70,  2.00,  2.30);
 
@@ -140,7 +164,7 @@ float waveH(vec2 p, float t, float d){
     vec2  D = dirOf(i);
     float K = kOf(i);
     // 抗走样：距离超过波长的 60 倍，这个波就看不见了（短波先消失）
-    float att = clamp(1.0 - d / (WL[i] * 60.0), 0.0, 1.0);
+    float att = clamp(1.0 - d / (uWaveL[i] * 60.0), 0.0, 1.0);
     h += sin(dot(pw, D) * K - t * WS[i] * spd) * WW[i] * uWaveW[i] * att * att;
   }
   return h;
@@ -154,7 +178,7 @@ vec2 waveGrad(vec2 p, float t, float d){
   for(int i=0;i<6;i++){
     vec2  D = dirOf(i);
     float K = kOf(i);
-    float att = clamp(1.0 - d / (WL[i] * 60.0), 0.0, 1.0);
+    float att = clamp(1.0 - d / (uWaveL[i] * 60.0), 0.0, 1.0);
     g += D * (K * cos(dot(pw, D) * K - t * WS[i] * spd) * WW[i] * uWaveW[i] * att * att);
   }
   return g;
@@ -410,7 +434,7 @@ gl.enableVertexAttribArray(aPos);
 gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
 var U = {};
-['uRes','uTime','uAmp','uWind','uFoam','uSunY','uHaze','uYaw','uPitch','uDist','uWaveW'].forEach(function(n){
+['uRes','uTime','uAmp','uWind','uFoam','uSunY','uHaze','uYaw','uPitch','uDist','uWaveW','uWaveA','uWaveL'].forEach(function(n){
   U[n] = gl.getUniformLocation(prog, n);
 });
 
@@ -457,6 +481,8 @@ function frame(now){
   gl.uniform1f(U.uPitch, drag.pitch);
   gl.uniform1f(U.uDist,  P.dist);
   gl.uniform1fv(U.uWaveW, new Float32Array([P.w[0]/100,P.w[1]/100,P.w[2]/100,P.w[3]/100,P.w[4]/100,P.w[5]/100]));
+  gl.uniform1fv(U.uWaveA, new Float32Array(P.a));
+  gl.uniform1fv(U.uWaveL, new Float32Array(P.l));
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   requestAnimationFrame(frame);
 }
