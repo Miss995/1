@@ -21,7 +21,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="panel">
-  <h3><span>海（可拖动）</span><span id="ver" style="color:#5d7285;font-size:10px;letter-spacing:0;font-weight:400">v14 · 21:02</span><span id="fold">−</span></h3>
+  <h3><span>海（可拖动）</span><span id="ver" style="color:#5d7285;font-size:10px;letter-spacing:0;font-weight:400">v15 · 21:11</span><span id="fold">−</span></h3>
   <div class="body">
     <div class="row"><span>浪高</span><input type="range" id="pAmp" min="0" max="220" value="100"></div>
     <div class="row"><span>风</span><input type="range" id="pWind" min="0" max="200" value="100"></div>
@@ -106,7 +106,7 @@ vec2 waveDisp(vec2 p, float t){
   for(int i=0;i<6;i++){
     vec2  D = dirOf(i);
     float K = kOf(i);
-    d += D * (GQ * WW[i] * cos(dot(p, D) * K + t * WS[i] * spd));
+    d += D * (GQ * WW[i] * cos(dot(p, D) * K - t * WS[i] * spd));
   }
   return d * 1.15;
 }
@@ -121,7 +121,7 @@ float waveH(vec2 p, float t, float d){
     float K = kOf(i);
     // 抗走样：距离超过波长的 60 倍，这个波就看不见了（短波先消失）
     float att = clamp(1.0 - d / (WL[i] * 60.0), 0.0, 1.0);
-    h += sin(dot(pw, D) * K + t * WS[i] * spd) * WW[i] * att * att;
+    h += sin(dot(pw, D) * K - t * WS[i] * spd) * WW[i] * att * att;
   }
   return h;
 }
@@ -135,7 +135,7 @@ vec2 waveGrad(vec2 p, float t, float d){
     vec2  D = dirOf(i);
     float K = kOf(i);
     float att = clamp(1.0 - d / (WL[i] * 60.0), 0.0, 1.0);
-    g += D * (K * cos(dot(pw, D) * K + t * WS[i] * spd) * WW[i] * att * att);
+    g += D * (K * cos(dot(pw, D) * K - t * WS[i] * spd) * WW[i] * att * att);
   }
   return g;
 }
