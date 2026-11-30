@@ -139,8 +139,9 @@ float shoreZ(float x){
 }
 
 // 水深（米），<=0 就是沙滩
+// 注意：参数 p = 世界坐标的 (x, z)，所以第二格是 .y 不是 .z
 float depthAt(vec2 p){
-  return shoreZ(p.x) - p.z;
+  return shoreZ(p.x) - p.y;
 }
 
 vec3 skyColor(vec3 d, vec3 sunDir, out float sunGlow){
