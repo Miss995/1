@@ -7,7 +7,7 @@
 <style>
   html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#05080c;}
   canvas{display:block;width:100%;height:100%;touch-action:none;}
-  #panel{position:fixed;right:8px;top:8px;background:rgba(14,18,24,.84);color:#c9d6e0;
+  #panel{position:fixed;left:50%;margin-left:-118px;top:8px;width:236px;background:rgba(14,18,24,.84);color:#c9d6e0;
     font:11px/1.7 ui-monospace,SFMono-Regular,monospace;padding:8px 10px;border-radius:10px;
     width:160px;user-select:none;z-index:10;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);}
   #panel h3{margin:0 0 6px;font-size:11px;color:#8fa8bb;font-weight:400;
@@ -21,7 +21,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="panel">
-  <h3><span>海（可拖动）</span><span id="ver" style="color:#5d7285;font-size:10px;letter-spacing:0;font-weight:400">v20 · 21:56</span><span id="fold">−</span></h3>
+  <h3><span>海（可拖动）</span><span id="ver" style="color:#5d7285;font-size:10px;letter-spacing:0;font-weight:400">v21 · 22:02</span><span id="fold">−</span></h3>
   <div class="body">
     <div class="row"><span>浪高</span><input type="range" id="pAmp" min="0" max="220" value="100"></div>
     <div class="row"><span>风</span><input type="range" id="pWind" min="0" max="200" value="100"></div>
@@ -51,7 +51,7 @@ if(!gl){
 var P = { amp:100, wind:100, foam:100, sunY:42, haze:32, dist:0, w:[100,100,100,100,100,100] };
 var map = { pAmp:'amp', pWind:'wind', pFoam:'foam', pSunY:'sunY', pHaze:'haze', pDist:'dist' };
 var wmap = { pW0:0, pW1:1, pW2:2, pW3:3, pW4:4, pW5:5 };
-Object.keys(map).forEach(function(id){
+Object.keys(map).concat(Object.keys(wmap)).forEach(function(id){
   var el = document.getElementById(id);
   el.addEventListener('input', function(){
     if(wmap[id] !== undefined){ P.w[wmap[id]] = +el.value; return; }
@@ -336,9 +336,11 @@ void main(){
       vec2 fw = vec2(vnoise(fq * 0.8 + 3.1), vnoise(fq * 0.8 + 9.7)) - 0.5;
       vec2 fqc = fq + fw * 2.6;
       float fbmF = vnoise(fqc) * 0.55 + vnoise(fqc * 2.7 + 5.3) * 0.30 + vnoise(fqc * 6.1 + 11.9) * 0.15;
-      float surfBand = smoothstep(1.4, 0.0, dep) * smoothstep(-0.06, 0.55, dep);
-      float shoreFoam = smoothstep(0.42, 0.60, fbmF + surfBand * 0.58);
-      foamMask = max(foamMask, shoreFoam * 1.7);
+      // 越靠水线阈值越低（泡沫越多），越远阈值越高（泡沫越少）
+      float nearShore = smoothstep(1.3, 0.0, dep) * smoothstep(-0.05, 0.4, dep);
+      float thr = mix(0.72, 0.34, nearShore);
+      float shoreFoam = smoothstep(thr + 0.05, thr - 0.05, fbmF);
+      foamMask = max(foamMask, shoreFoam * nearShore * 1.6);
       foamMask *= (uFoam / 100.0);
 
       vec3 foamCol = vec3(0.92, 0.95, 0.97) * (0.60 + 0.40 * max(dot(N, sunDir), 0.0));
