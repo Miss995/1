@@ -21,13 +21,14 @@
 <body>
 <canvas id="c"></canvas>
 <div id="panel">
-  <h3><span>海（可拖动）</span><span id="ver" style="color:#5d7285;font-size:10px;letter-spacing:0;font-weight:400">v12 · 20:47</span><span id="fold">−</span></h3>
+  <h3><span>海（可拖动）</span><span id="ver" style="color:#5d7285;font-size:10px;letter-spacing:0;font-weight:400">v13 · 20:57</span><span id="fold">−</span></h3>
   <div class="body">
     <div class="row"><span>浪高</span><input type="range" id="pAmp" min="0" max="220" value="100"></div>
     <div class="row"><span>风</span><input type="range" id="pWind" min="0" max="200" value="100"></div>
     <div class="row"><span>白花</span><input type="range" id="pFoam" min="0" max="200" value="100"></div>
     <div class="row"><span>太阳高</span><input type="range" id="pSunY" min="0" max="100" value="42"></div>
     <div class="row"><span>雾</span><input type="range" id="pHaze" min="0" max="100" value="32"></div>
+    <div class="row"><span>站位</span><input type="range" id="pDist" min="-30" max="60" value="0"></div>
   </div>
 </div>
 <script>
@@ -41,8 +42,8 @@ if(!gl){
   return;
 }
 
-var P = { amp:100, wind:100, foam:100, sunY:42, haze:32 };
-var map = { pAmp:'amp', pWind:'wind', pFoam:'foam', pSunY:'sunY', pHaze:'haze' };
+var P = { amp:100, wind:100, foam:100, sunY:42, haze:32, dist:0 };
+var map = { pAmp:'amp', pWind:'wind', pFoam:'foam', pSunY:'sunY', pHaze:'haze', pDist:'dist' };
 Object.keys(map).forEach(function(id){
   var el = document.getElementById(id);
   el.addEventListener('input', function(){ P[map[id]] = +el.value; });
@@ -69,6 +70,7 @@ uniform float uSunY;
 uniform float uHaze;
 uniform float uYaw;
 uniform float uPitch;
+uniform float uDist;
 
 const float PI  = 3.14159265359;
 const float TAU = 6.28318530718;
@@ -182,7 +184,7 @@ void main(){
   vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
 
   // 相机：站在沙滩上，眼高 1.6m，朝 -z，略微下俯
-  vec3 camPos = vec3(0.0, 1.62, 0.0);
+  vec3 camPos = vec3(0.0, 1.62, uDist * 0.10);
   float pitch = uPitch;
   float yaw   = uYaw;
   vec3 fwd   = vec3(sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch));
@@ -247,6 +249,15 @@ void main(){
     float ampScale = ampK * (0.26 + shoal * 0.42);
 
     vec2 g = waveGrad(wp.xz, uTime, distW) * ampScale;
+
+    // 高频小皱纹：真实海面的反光是碎的，靠这一层打散
+    float microK = clamp(1.0 - distW / 34.0, 0.0, 1.0);
+    vec2 micro = vec2(
+      vnoise(wp.xz * 13.0 + vec2(uTime * 0.55, 0.0)) - 0.5,
+      vnoise(wp.xz * 13.0 + vec2(0.0, -uTime * 0.55) + 37.0) - 0.5
+    );
+    g += micro * 2.4 * microK * ampK;
+
     vec3 N = normalize(vec3(-g.x * 0.95, 1.0, -g.y * 0.95));
 
     vec3 V = normalize(camPos - wp);
@@ -375,7 +386,7 @@ gl.enableVertexAttribArray(aPos);
 gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
 var U = {};
-['uRes','uTime','uAmp','uWind','uFoam','uSunY','uHaze','uYaw','uPitch'].forEach(function(n){
+['uRes','uTime','uAmp','uWind','uFoam','uSunY','uHaze','uYaw','uPitch','uDist'].forEach(function(n){
   U[n] = gl.getUniformLocation(prog, n);
 });
 
@@ -420,6 +431,7 @@ function frame(now){
   gl.uniform1f(U.uHaze, P.haze);
   gl.uniform1f(U.uYaw,   drag.yaw);
   gl.uniform1f(U.uPitch, drag.pitch);
+  gl.uniform1f(U.uDist,  P.dist);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   requestAnimationFrame(frame);
 }
