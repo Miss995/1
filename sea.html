@@ -30,14 +30,16 @@
 <body>
 <canvas id="c"></canvas>
 <div id="panel">
-  <h3><span>海（可拖动）</span><span id="ver" style="color:#5d7285;font-size:10px;letter-spacing:0;font-weight:400">v24 · 22:14</span><span id="fold">−</span></h3>
+  <h3><span>海（单指转·双指移）</span><span id="ver" style="color:#5d7285;font-size:10px;letter-spacing:0;font-weight:400">v25 · 22:20</span><span id="fold">−</span></h3>
   <div class="body">
     <div class="row"><span>浪高</span><input type="range" id="pAmp" min="0" max="220" value="100"></div>
     <div class="row"><span>风</span><input type="range" id="pWind" min="0" max="200" value="100"></div>
     <div class="row"><span>白花</span><input type="range" id="pFoam" min="0" max="200" value="100"></div>
     <div class="row"><span>太阳高</span><input type="range" id="pSunY" min="0" max="100" value="42"></div>
     <div class="row"><span>雾</span><input type="range" id="pHaze" min="0" max="100" value="32"></div>
-    <div class="row"><span>站位</span><input type="range" id="pDist" min="-30" max="60" value="0"></div>
+    <div class="row"><span>前后</span><input type="range" id="pDist" min="-30" max="60" value="0"></div>
+    <div class="row"><span>左右</span><input type="range" id="pOffX" min="-200" max="200" value="0"></div>
+    <div class="row"><span>高低</span><input type="range" id="pOffY" min="-80" max="300" value="0"></div>
     <details><summary>波形（振幅）</summary>
       <div class="row"><label>波1</label><input type="range" id="pW0" min="0" max="100" value="100"><span class="val" id="vW0">100</span></div>
       <div class="row"><label>波2</label><input type="range" id="pW1" min="0" max="100" value="100"><span class="val" id="vW1">100</span></div>
@@ -75,8 +77,8 @@ if(!gl){
   return;
 }
 
-var P = { amp:100, wind:100, foam:100, sunY:42, haze:32, dist:0, w:[100,100,100,100,100,100], a:[96,104,84,112,74,120], l:[30,15,8,4.2,2.2,1.2] };
-var map = { pAmp:'amp', pWind:'wind', pFoam:'foam', pSunY:'sunY', pHaze:'haze', pDist:'dist' };
+var P = { amp:100, wind:100, foam:100, sunY:42, haze:32, dist:0, offx:0, offy:0, w:[100,100,100,100,100,100], a:[96,104,84,112,74,120], l:[30,15,8,4.2,2.2,1.2] };
+var map = { pAmp:'amp', pWind:'wind', pFoam:'foam', pSunY:'sunY', pHaze:'haze', pDist:'dist', pOffX:'offx', pOffY:'offy' };
 var wmap = {}; var amap = {}; var lmap = {};
 for(var qi=0; qi<6; qi++){ wmap['pW'+qi]=qi; amap['pA'+qi]=qi; lmap['pL'+qi]=qi; }
 Object.keys(map).concat(Object.keys(wmap), Object.keys(amap), Object.keys(lmap)).forEach(function(id){
@@ -112,6 +114,8 @@ uniform float uHaze;
 uniform float uYaw;
 uniform float uPitch;
 uniform float uDist;
+uniform float uOffX;
+uniform float uOffY;
 uniform float uWaveW[6];
 uniform float uWaveA[6];
 uniform float uWaveL[6];
@@ -229,7 +233,7 @@ void main(){
   vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
 
   // 相机：站在沙滩上，眼高 1.6m，朝 -z，略微下俯
-  vec3 camPos = vec3(0.0, 1.62, uDist * 0.10);
+  vec3 camPos = vec3(uOffX, 1.62 + uOffY, uDist * 0.10);
   float pitch = uPitch;
   float yaw   = uYaw;
   vec3 fwd   = vec3(sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch));
@@ -434,7 +438,7 @@ gl.enableVertexAttribArray(aPos);
 gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
 var U = {};
-['uRes','uTime','uAmp','uWind','uFoam','uSunY','uHaze','uYaw','uPitch','uDist','uWaveW','uWaveA','uWaveL'].forEach(function(n){
+['uRes','uTime','uAmp','uWind','uFoam','uSunY','uHaze','uYaw','uPitch','uDist','uOffX','uOffY','uWaveW','uWaveA','uWaveL'].forEach(function(n){
   U[n] = gl.getUniformLocation(prog, n);
 });
 
@@ -467,6 +471,34 @@ cv.addEventListener('pointerup', function(){ drag.on = false; });
 cv.addEventListener('pointercancel', function(){ drag.on = false; });
 cv.addEventListener('pointerleave', function(){ drag.on = false; });
 
+// 双指拖动 = 平移（左右走 / 升降）
+var multi = { on:false, x:0, y:0 };
+function mid2(t){ return { x:(t[0].clientX + t[1].clientX) / 2, y:(t[0].clientY + t[1].clientY) / 2 }; }
+cv.addEventListener('touchstart', function(e){
+  if(e.touches.length >= 2){
+    multi.on = true; drag.on = false;
+    var m = mid2(e.touches); multi.x = m.x; multi.y = m.y;
+  }
+}, {passive:true});
+cv.addEventListener('touchmove', function(e){
+  if(!multi.on || e.touches.length < 2) return;
+  var m = mid2(e.touches);
+  var dx = m.x - multi.x, dy = m.y - multi.y;
+  multi.x = m.x; multi.y = m.y;
+  var k = 0.06 * Math.max(1.0, Math.abs(P.offy) * 0.004 + 1.0);
+  P.offx -= dx * k * Math.cos(drag.yaw) - dy * 0;
+  P.offx  = Math.max(-200, Math.min(200, P.offx));
+  P.offy += dy * k * 1.6;
+  P.offy  = Math.max(-80, Math.min(300, P.offy));
+  var sx = document.getElementById('pOffX'), sy = document.getElementById('pOffY');
+  if(sx) sx.value = Math.round(P.offx);
+  if(sy) sy.value = Math.round(P.offy);
+  e.preventDefault();
+}, {passive:false});
+cv.addEventListener('touchend', function(e){
+  if(e.touches.length < 2) multi.on = false;
+}, {passive:true});
+
 var t0 = performance.now();
 function frame(now){
   var t = (now - t0) / 1000;
@@ -480,6 +512,8 @@ function frame(now){
   gl.uniform1f(U.uYaw,   drag.yaw);
   gl.uniform1f(U.uPitch, drag.pitch);
   gl.uniform1f(U.uDist,  P.dist);
+  gl.uniform1f(U.uOffX,  P.offx);
+  gl.uniform1f(U.uOffY,  P.offy);
   gl.uniform1fv(U.uWaveW, new Float32Array([P.w[0]/100,P.w[1]/100,P.w[2]/100,P.w[3]/100,P.w[4]/100,P.w[5]/100]));
   gl.uniform1fv(U.uWaveA, new Float32Array(P.a));
   gl.uniform1fv(U.uWaveL, new Float32Array(P.l));
