@@ -21,7 +21,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="panel">
-  <h3><span>海</span><span id="ver" style="color:#5d7285;font-size:10px;letter-spacing:0;font-weight:400">v8 · 20:25</span><span id="fold">−</span></h3>
+  <h3><span>海</span><span id="ver" style="color:#5d7285;font-size:10px;letter-spacing:0;font-weight:400">v9 · 20:26</span><span id="fold">−</span></h3>
   <div class="body">
     <div class="row"><span>浪高</span><input type="range" id="pAmp" min="0" max="220" value="100"></div>
     <div class="row"><span>风</span><input type="range" id="pWind" min="0" max="200" value="100"></div>
@@ -108,27 +108,30 @@ vec2 waveDisp(vec2 p, float t){
 }
 
 // 高度（0..1 归一前，返回真实米数）
-float waveH(vec2 p, float t){
+float waveH(vec2 p, float t, float d){
   vec2  pw  = p + waveDisp(p, t);
   float spd = 0.55 + uWind * 0.0095;
   float h = 0.0;
   for(int i=0;i<6;i++){
     vec2  D = dirOf(i);
     float K = kOf(i);
-    h += sin(dot(pw, D) * K + t * WS[i] * spd) * WW[i];
+    // 抗走样：距离超过波长的 60 倍，这个波就看不见了（短波先消失）
+    float att = clamp(1.0 - d / (WL[i] * 60.0), 0.0, 1.0);
+    h += sin(dot(pw, D) * K + t * WS[i] * spd) * WW[i] * att * att;
   }
   return h;
 }
 
 // 解析梯度
-vec2 waveGrad(vec2 p, float t){
+vec2 waveGrad(vec2 p, float t, float d){
   vec2  pw  = p + waveDisp(p, t);
   float spd = 0.55 + uWind * 0.0095;
   vec2 g = vec2(0.0);
   for(int i=0;i<6;i++){
     vec2  D = dirOf(i);
     float K = kOf(i);
-    g += D * (K * cos(dot(pw, D) * K + t * WS[i] * spd) * WW[i]);
+    float att = clamp(1.0 - d / (WL[i] * 60.0), 0.0, 1.0);
+    g += D * (K * cos(dot(pw, D) * K + t * WS[i] * spd) * WW[i] * att * att);
   }
   return g;
 }
@@ -226,7 +229,7 @@ void main(){
       float t2 = tHit;
       for(int it=0; it<2; it++){
         vec3 pp = camPos + ray * t2;
-        float hh = waveH(pp.xz, uTime) * (uAmp / 100.0) * 0.28;
+        float hh = waveH(pp.xz, uTime, length(pp - camPos)) * (uAmp / 100.0) * 0.28;
         float tt = -(camPos.y - hh) / ray.y;
         t2 = mix(t2, tt, 0.75);
       }
@@ -241,7 +244,7 @@ void main(){
     float shoal = smoothstep(9.0, 0.0, dep);          // 0 深 1 浅
     float ampScale = ampK * (0.28 + shoal * 0.95);
 
-    vec2 g = waveGrad(wp.xz, uTime) * ampScale;
+    vec2 g = waveGrad(wp.xz, uTime, distW) * ampScale;
     vec3 N = normalize(vec3(-g.x * 0.95, 1.0, -g.y * 0.95));
 
     vec3 V = normalize(camPos - wp);
