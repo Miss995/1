@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>海</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#000;}
+  canvas{display:block;width:100%;height:100%;}
+  #panel{position:fixed;right:8px;top:8px;background:rgba(18,22,28,.8);color:#c9d6e0;
+    font:11px/1.7 ui-monospace,SFMono-Regular,monospace;padding:8px 10px;border-radius:10px;
+    width:150px;user-select:none;z-index:10;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);}
+  #panel h3{margin:0 0 6px;font-size:11px;color:#8fa8bb;font-weight:400;
+    letter-spacing:.12em;display:flex;justify-content:space-between;cursor:pointer;}
+  #panel .row{display:flex;align-items:center;gap:6px;margin:2px 0;}
+  #panel .row span{width:42px;color:#7e93a6;flex:none;}
+  #panel input[type=range]{flex:1;height:14px;margin:0;}
+  #panel.fold .body{display:none;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="panel">
+  <h3><span>海</span><span id="fold">−</span></h3>
+  <div class="body">
+    <div class="row"><span>风</span><input type="range" id="pWind" min="0" max="100" value="45"></div>
+    <div class="row"><span>浪高</span><input type="range" id="pWave" min="0" max="100" value="55"></div>
+    <div class="row"><span>反光</span><input type="range" id="pGlint" min="0" max="100" value="60"></div>
+    <div class="row"><span>雾</span><input type="range" id="pHaze" min="0" max="100" value="30"></div>
+  </div>
+</div>
+<script>
+(function(){
+'use strict';
+var cv = document.getElementById('c');
+var ctx = cv.getContext('2d', { alpha:false });
+var W=0,H=0,DPR=1;
+
+var P = { wind:45, wave:55, glint:60, haze:30 };
+var keys = { pWind:'wind', pWave:'wave', pGlint:'glint', pHaze:'haze' };
+Object.keys(keys).forEach(function(id){
+  var el = document.getElementById(id);
+  el.addEventListener('input', function(){ P[keys[id]] = +el.value; });
+});
+document.getElementById('fold').parentNode.addEventListener('click', function(){
+  document.getElementById('panel').classList.toggle('fold');
+});
+
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = cv.width  = Math.floor(innerWidth  * DPR);
+  H = cv.height = Math.floor(innerHeight * DPR);
+  cv.style.width  = innerWidth  + 'px';
+  cv.style.height = innerHeight + 'px';
+}
+
+function hash(n){ var s = Math.sin(n*127.1)*43758.5453; return s - Math.floor(s); }
+
+function draw(t){
+  var horizon = H * 0.44;
+  var SUNX = W * 0.5;
+
+  var wind  = P.wind  / 100;
+  var wave  = P.wave  / 100;
+  var glint = P.glint / 100;
+  var haze  = P.haze  / 100;
+
+  /* ===== 天空 ===== */
+  var sky = ctx.createLinearGradient(0, 0, 0, horizon);
+  sky.addColorStop(0.00, '#16233d');
+  sky.addColorStop(0.45, '#4a4a63');
+  sky.addColorStop(0.72, '#b5684a');
+  sky.addColorStop(0.90, '#e8a463');
+  sky.addColorStop(1.00, '#ffd9a0');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, horizon + 1);
+
+  /* 太阳 */
+  var sunR = H * 0.052;
+  var sunY = horizon - sunR * 0.35;
+  var g = ctx.createRadialGradient(SUNX, sunY, 0, SUNX, sunY, sunR * 6);
+  g.addColorStop(0.00, 'rgba(255,238,200,0.95)');
+  g.addColorStop(0.06, 'rgba(255,214,150,0.55)');
+  g.addColorStop(0.28, 'rgba(240,150,90,0.22)');
+  g.addColorStop(1.00, 'rgba(200,100,70,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, horizon);
+
+  ctx.beginPath();
+  ctx.arc(SUNX, sunY, sunR, 0, Math.PI*2);
+  ctx.fillStyle = 'rgba(255,246,224,0.92)';
+  ctx.fill();
+
+  /* ===== 海 ===== */
+  var sea = ctx.createLinearGradient(0, horizon, 0, H);
+  sea.addColorStop(0.00, '#8a8f86');
+  sea.addColorStop(0.05, '#4e6172');
+  sea.addColorStop(0.28, '#2c4159');
+  sea.addColorStop(0.62, '#18293d');
+  sea.addColorStop(1.00, '#0b1521');
+  ctx.fillStyle = sea;
+  ctx.fillRect(0, horizon, W, H - horizon);
+
+  /* ===== 反光带 ===== */
+  var rows = 140;
+  var tf = Math.floor(t * (0.8 + wind * 2.2));
+  for (var i = 0; i < rows; i++){
+    var p = i / rows;
+    var y = horizon + Math.pow(p, 1.9) * (H - horizon);
+    var rowH = Math.max(1, (H - horizon) * 0.006 * (0.25 + p * 2.2));
+    var spread = 0.035 + p * 0.42;
+    var halfW = W * spread * 0.5;
+    var alpha = glint * (1 - Math.pow(p, 1.5)) * 0.55;
+    if (alpha <= 0.002) continue;
+
+    var segs = 6 + Math.floor(p * 10);
+    for (var s = 0; s < segs; s++){
+      var n1 = hash(i * 13.7 + s * 5.1 + tf * 0.37);
+      var n2 = hash(i * 7.3 + s * 11.9);
+      if (n1 < 0.42) continue;
+      var cx = SUNX + (n2 - 0.5) * 2 * halfW;
+      var segW = W * 0.004 + W * 0.028 * n2 * (0.2 + p);
+      var a = alpha * (0.35 + n1 * 0.65);
+      if (a > 1) a = 1;
+      ctx.fillStyle = 'rgba(255, 226, 168, ' + a.toFixed(3) + ')';
+      ctx.fillRect(cx - segW*0.5, y, segW, rowH);
+    }
+  }
+
+  /* ===== 浪 ===== */
+  var N = 90;
+  for (var k = N - 1; k >= 0; k--){
+    var q = k / N;
+    var py = horizon + Math.pow(q, 2.4) * (H - horizon);
+    if (py > H) break;
+
+    var amp   = (1.2 + q * 26) * (0.35 + wave * 1.5);
+    var segH  = 0.8 + q * 5.5;
+    var speed = 9 + wind * 26;
+    var yOff  = ((t * speed + k * 26.5) % 26.5) - 13;
+
+    var yy = py + yOff * (0.15 + q * 1.6);
+    if (yy < horizon || yy > H) continue;
+
+    var a2 = (0.055 + q * 0.32) * (0.4 + wave);
+    a2 *= (1 - Math.pow(q, 3) * 0.25);
+    if (a2 > 1) a2 = 1;
+
+    ctx.beginPath();
+    var step = Math.max(6, Math.floor(W / 90));
+    for (var x = -step; x <= W + step; x += step){
+      var ph = x * (0.0016 + q * 0.0042) + t * (0.7 + wind * 1.6) + k * 0.9;
+      var h1 = Math.sin(ph) * amp * 0.55;
+      var h2 = Math.sin(ph * 2.3 + 1.7) * amp * 0.28;
+      var h3 = Math.sin(ph * 4.1 + 0.4) * amp * 0.14;
+      var yv = yy + (h1 + h2 + h3) * (0.35 + q * 0.9);
+      if (x === -step) ctx.moveTo(x, yv); else ctx.lineTo(x, yv);
+    }
+    ctx.strokeStyle = 'rgba(214, 236, 250, ' + a2.toFixed(3) + ')';
+    ctx.lineWidth = segH * DPR;
+    ctx.stroke();
+  }
+
+  /* ===== 地平线雾 ===== */
+  if (haze > 0.01){
+    var hz = ctx.createLinearGradient(0, horizon - H*0.055, 0, horizon + H*0.075);
+    hz.addColorStop(0,    'rgba(232,196,164,0)');
+    hz.addColorStop(0.42, 'rgba(232,196,164,' + (haze*0.55).toFixed(3) + ')');
+    hz.addColorStop(1,    'rgba(120,140,160,0)');
+    ctx.fillStyle = hz;
+    ctx.fillRect(0, horizon - H*0.055, W, H*0.13);
+  }
+
+  /* ===== 暗角 ===== */
+  var vg = ctx.createRadialGradient(W*0.5, H*0.52, Math.min(W,H)*0.28, W*0.5, H*0.52, Math.max(W,H)*0.78);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.42)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, W, H);
+}
+
+var t0 = performance.now();
+function loop(now){
+  draw((now - t0) / 1000);
+  requestAnimationFrame(loop);
+}
+resize();
+addEventListener('resize', resize);
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
