@@ -21,7 +21,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="panel">
-  <h3><span>海（可拖动）</span><span id="ver" style="color:#5d7285;font-size:10px;letter-spacing:0;font-weight:400">v17 · 21:36</span><span id="fold">−</span></h3>
+  <h3><span>海（可拖动）</span><span id="ver" style="color:#5d7285;font-size:10px;letter-spacing:0;font-weight:400">v18 · 21:50</span><span id="fold">−</span></h3>
   <div class="body">
     <div class="row"><span>浪高</span><input type="range" id="pAmp" min="0" max="220" value="100"></div>
     <div class="row"><span>风</span><input type="range" id="pWind" min="0" max="200" value="100"></div>
@@ -91,7 +91,7 @@ const vec3 SAND_DRY  = vec3(0.360, 0.300, 0.235);
 // 六个 Gerstner 波：方向角(度) / 波长(m) / 振幅权重 / 时间速度
 // 主波朝岸（+z 方向 = 从海里推向观察者）
 const float WA[6] = float[6]( 96.0, 104.0,  84.0, 112.0,  74.0, 120.0);
-const float WL[6] = float[6](  7.5,   3.9,   2.1,  1.15,  0.62,  0.37);
+const float WL[6] = float[6]( 30.0,  15.0,   8.0,   4.2,   2.2,   1.2);
 const float WW[6] = float[6]( 0.35,  0.22,  0.14,  0.09,  0.06,  0.04);
 const float WS[6] = float[6]( 0.80,  1.10,  1.40,  1.70,  2.00,  2.30);
 
@@ -247,7 +247,7 @@ void main(){
 
     // 水深越浅，浪越高越陡（起浪带）
     float shoal = smoothstep(9.0, 0.0, dep);          // 0 深 1 浅
-    float ampScale = ampK * (0.26 + shoal * 0.42);
+    float ampScale = ampK * (0.26 + shoal * 0.16) * (1.0 - shoal * 0.35);
 
     vec2 g = waveGrad(wp.xz, uTime, distW) * ampScale;
     vec3 N = normalize(vec3(-g.x * 0.95, 1.0, -g.y * 0.95));
@@ -320,11 +320,11 @@ void main(){
       fn = fn * 0.6 + vnoise(wp.xz * 7.1 - vec2(uTime * 0.22, 0.0)) * 0.4;
       foamMask *= smoothstep(0.34, 0.72, fn);
       // 水线那一条永远有白沫
-      float waterline = smoothstep(1.9, 0.0, dep) * smoothstep(-0.08, 0.7, dep);
-      float fn2 = vnoise(wp.xz * 11.0 + vec2(uTime * 0.35, -uTime * 0.22));
-      float lace = smoothstep(0.30, 0.62, fn2);
-      foamMask = max(foamMask, waterline * smoothstep(0.20, 0.58, fn) * 1.25);
-      foamMask = max(foamMask, waterline * lace * 0.75);
+      float waterline = smoothstep(1.6, 0.0, dep) * smoothstep(-0.10, 0.45, dep);
+      float fn2 = vnoise(wp.xz * 9.0 + vec2(uTime * 0.35, -uTime * 0.22));
+      float lace = smoothstep(0.28, 0.66, fn2);
+      foamMask = max(foamMask, waterline * smoothstep(0.18, 0.55, fn) * 1.8);
+      foamMask = max(foamMask, waterline * lace * 1.1);
       foamMask *= (uFoam / 100.0);
 
       vec3 foamCol = vec3(0.92, 0.95, 0.97) * (0.60 + 0.40 * max(dot(N, sunDir), 0.0));
