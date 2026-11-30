@@ -6,7 +6,7 @@
 <title>海</title>
 <style>
   html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#05080c;}
-  canvas{display:block;width:100%;height:100%;}
+  canvas{display:block;width:100%;height:100%;touch-action:none;}
   #panel{position:fixed;right:8px;top:8px;background:rgba(14,18,24,.84);color:#c9d6e0;
     font:11px/1.7 ui-monospace,SFMono-Regular,monospace;padding:8px 10px;border-radius:10px;
     width:160px;user-select:none;z-index:10;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);}
@@ -21,7 +21,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="panel">
-  <h3><span>海</span><span id="ver" style="color:#5d7285;font-size:10px;letter-spacing:0;font-weight:400">v11 · 20:44</span><span id="fold">−</span></h3>
+  <h3><span>海（可拖动）</span><span id="ver" style="color:#5d7285;font-size:10px;letter-spacing:0;font-weight:400">v12 · 20:47</span><span id="fold">−</span></h3>
   <div class="body">
     <div class="row"><span>浪高</span><input type="range" id="pAmp" min="0" max="220" value="100"></div>
     <div class="row"><span>风</span><input type="range" id="pWind" min="0" max="200" value="100"></div>
@@ -67,6 +67,8 @@ uniform float uWind;
 uniform float uFoam;
 uniform float uSunY;
 uniform float uHaze;
+uniform float uYaw;
+uniform float uPitch;
 
 const float PI  = 3.14159265359;
 const float TAU = 6.28318530718;
@@ -138,7 +140,7 @@ vec2 waveGrad(vec2 p, float t, float d){
 
 // 岸线：往 -z 方向是海。返回那一列的岸线 z
 float shoreZ(float x){
-  return -3.1 + x * 0.40 + sin(x * 0.105 + 2.0) * 1.45 + sin(x * 0.047 + 0.6) * 0.85;
+  return -4.6 + x * 0.40 + sin(x * 0.105 + 2.0) * 1.45 + sin(x * 0.047 + 0.6) * 0.85;
 }
 
 // 水深（米），<=0 就是沙滩
@@ -181,8 +183,8 @@ void main(){
 
   // 相机：站在沙滩上，眼高 1.6m，朝 -z，略微下俯
   vec3 camPos = vec3(0.0, 1.62, 0.0);
-  float pitch = -0.115;
-  float yaw   = -0.42;
+  float pitch = uPitch;
+  float yaw   = uYaw;
   vec3 fwd   = vec3(sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch));
   vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
   vec3 up    = cross(right, fwd);
@@ -242,7 +244,7 @@ void main(){
 
     // 水深越浅，浪越高越陡（起浪带）
     float shoal = smoothstep(9.0, 0.0, dep);          // 0 深 1 浅
-    float ampScale = ampK * (0.28 + shoal * 0.95);
+    float ampScale = ampK * (0.26 + shoal * 0.42);
 
     vec2 g = waveGrad(wp.xz, uTime, distW) * ampScale;
     vec3 N = normalize(vec3(-g.x * 0.95, 1.0, -g.y * 0.95));
@@ -373,7 +375,7 @@ gl.enableVertexAttribArray(aPos);
 gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
 var U = {};
-['uRes','uTime','uAmp','uWind','uFoam','uSunY','uHaze'].forEach(function(n){
+['uRes','uTime','uAmp','uWind','uFoam','uSunY','uHaze','uYaw','uPitch'].forEach(function(n){
   U[n] = gl.getUniformLocation(prog, n);
 });
 
@@ -388,6 +390,24 @@ function resize(){
 addEventListener('resize', resize);
 resize();
 
+// 拖拽转视角
+var drag = { on:false, x:0, y:0, yaw:-0.42, pitch:-0.115 };
+cv.addEventListener('pointerdown', function(e){
+  drag.on = true; drag.x = e.clientX; drag.y = e.clientY;
+  cv.setPointerCapture && cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener('pointermove', function(e){
+  if(!drag.on) return;
+  drag.yaw   += (e.clientX - drag.x) * 0.0030;
+  drag.pitch -= (e.clientY - drag.y) * 0.0022;
+  drag.pitch = Math.max(-0.85, Math.min(0.30, drag.pitch));
+  drag.yaw = Math.max(-1.35, Math.min(1.35, drag.yaw));
+  drag.x = e.clientX; drag.y = e.clientY;
+});
+cv.addEventListener('pointerup', function(){ drag.on = false; });
+cv.addEventListener('pointercancel', function(){ drag.on = false; });
+cv.addEventListener('pointerleave', function(){ drag.on = false; });
+
 var t0 = performance.now();
 function frame(now){
   var t = (now - t0) / 1000;
@@ -398,6 +418,8 @@ function frame(now){
   gl.uniform1f(U.uFoam, P.foam);
   gl.uniform1f(U.uSunY, P.sunY);
   gl.uniform1f(U.uHaze, P.haze);
+  gl.uniform1f(U.uYaw,   drag.yaw);
+  gl.uniform1f(U.uPitch, drag.pitch);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   requestAnimationFrame(frame);
 }
