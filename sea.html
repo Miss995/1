@@ -5,15 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <title>海</title>
 <style>
-  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#000;}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#05080c;}
   canvas{display:block;width:100%;height:100%;}
-  #panel{position:fixed;right:8px;top:8px;background:rgba(18,22,28,.8);color:#c9d6e0;
+  #panel{position:fixed;right:8px;top:8px;background:rgba(14,18,24,.84);color:#c9d6e0;
     font:11px/1.7 ui-monospace,SFMono-Regular,monospace;padding:8px 10px;border-radius:10px;
-    width:150px;user-select:none;z-index:10;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);}
+    width:160px;user-select:none;z-index:10;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);}
   #panel h3{margin:0 0 6px;font-size:11px;color:#8fa8bb;font-weight:400;
     letter-spacing:.12em;display:flex;justify-content:space-between;cursor:pointer;}
   #panel .row{display:flex;align-items:center;gap:6px;margin:2px 0;}
-  #panel .row span{width:42px;color:#7e93a6;flex:none;}
+  #panel .row span{width:46px;color:#7e93a6;flex:none;}
   #panel input[type=range]{flex:1;height:14px;margin:0;}
   #panel.fold .body{display:none;}
 </style>
@@ -23,170 +23,369 @@
 <div id="panel">
   <h3><span>海</span><span id="fold">−</span></h3>
   <div class="body">
-    <div class="row"><span>风</span><input type="range" id="pWind" min="0" max="100" value="45"></div>
-    <div class="row"><span>浪高</span><input type="range" id="pWave" min="0" max="100" value="55"></div>
-    <div class="row"><span>反光</span><input type="range" id="pGlint" min="0" max="100" value="60"></div>
-    <div class="row"><span>雾</span><input type="range" id="pHaze" min="0" max="100" value="30"></div>
+    <div class="row"><span>浪高</span><input type="range" id="pAmp" min="0" max="220" value="100"></div>
+    <div class="row"><span>风</span><input type="range" id="pWind" min="0" max="200" value="100"></div>
+    <div class="row"><span>白花</span><input type="range" id="pFoam" min="0" max="200" value="100"></div>
+    <div class="row"><span>太阳高</span><input type="range" id="pSunY" min="0" max="100" value="16"></div>
+    <div class="row"><span>雾</span><input type="range" id="pHaze" min="0" max="100" value="32"></div>
   </div>
 </div>
 <script>
 (function(){
 'use strict';
-var cv = document.getElementById('c');
-var ctx = cv.getContext('2d', { alpha:false });
-var W=0,H=0,DPR=1;
 
-var P = { wind:45, wave:55, glint:60, haze:30 };
-var keys = { pWind:'wind', pWave:'wave', pGlint:'glint', pHaze:'haze' };
-Object.keys(keys).forEach(function(id){
+var cv = document.getElementById('c');
+var gl = cv.getContext('webgl2', { antialias:false, alpha:false, powerPreference:'high-performance' });
+if(!gl){
+  document.body.innerHTML = '<div style="color:#c9d6e0;font:13px monospace;padding:20px">这个浏览器没有 WebGL2</div>';
+  return;
+}
+
+var P = { amp:100, wind:100, foam:100, sunY:16, haze:32 };
+var map = { pAmp:'amp', pWind:'wind', pFoam:'foam', pSunY:'sunY', pHaze:'haze' };
+Object.keys(map).forEach(function(id){
   var el = document.getElementById(id);
-  el.addEventListener('input', function(){ P[keys[id]] = +el.value; });
+  el.addEventListener('input', function(){ P[map[id]] = +el.value; });
 });
 document.getElementById('fold').parentNode.addEventListener('click', function(){
   document.getElementById('panel').classList.toggle('fold');
 });
 
+var VS = `#version 300 es
+in vec2 aPos;
+void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }
+`;
+
+var FS = `#version 300 es
+precision highp float;
+out vec4 fragColor;
+
+uniform vec2  uRes;
+uniform float uTime;
+uniform float uAmp;
+uniform float uWind;
+uniform float uFoam;
+uniform float uSunY;
+uniform float uHaze;
+
+const float PI  = 3.14159265359;
+const float TAU = 6.28318530718;
+
+// ============ 天 ============
+const vec3 SKY_TOP  = vec3(0.055, 0.095, 0.175);
+const vec3 SKY_MID  = vec3(0.290, 0.270, 0.310);
+const vec3 SKY_LOW  = vec3(0.720, 0.410, 0.290);
+const vec3 SKY_HOR  = vec3(1.000, 0.830, 0.610);
+
+// ============ 水 ============
+const vec3 W_DEEP    = vec3(0.020, 0.055, 0.090);
+const vec3 W_MID     = vec3(0.040, 0.135, 0.185);
+const vec3 W_SHALLOW = vec3(0.130, 0.300, 0.300);
+const vec3 SAND_WET  = vec3(0.235, 0.185, 0.140);
+const vec3 SAND_DRY  = vec3(0.360, 0.300, 0.235);
+
+// 六个 Gerstner 波：方向角(度) / 波长(m) / 振幅权重 / 时间速度
+// 主波朝岸（+z 方向 = 从海里推向观察者）
+float WA[6]; float WL[6]; float WW[6]; float WS[6];
+void initWaves(){
+  WA[0]= 96.0; WL[0]=7.5;  WW[0]=0.35; WS[0]=0.80;
+  WA[1]=104.0; WL[1]=3.9;  WW[1]=0.22; WS[1]=1.10;
+  WA[2]= 84.0; WL[2]=2.1;  WW[2]=0.14; WS[2]=1.40;
+  WA[3]=112.0; WL[3]=1.15; WW[3]=0.09; WS[3]=1.70;
+  WA[4]= 74.0; WL[4]=0.62; WW[4]=0.06; WS[4]=2.00;
+  WA[5]=120.0; WL[5]=0.37; WW[5]=0.04; WS[5]=2.30;
+}
+
+vec2  dirOf(int i){ return vec2(cos(radians(WA[i])), sin(radians(WA[i]))); }
+float kOf(int i){ return TAU / WL[i]; }
+const float GQ = 0.55;   // Gerstner 位移系数
+
+// 水平位移
+vec2 waveDisp(vec2 p, float t){
+  vec2 d = vec2(0.0);
+  float spd = 0.55 + uWind * 0.0095;
+  for(int i=0;i<6;i++){
+    vec2  D = dirOf(i);
+    float K = kOf(i);
+    d += D * (GQ * WW[i] * cos(dot(p, D) * K + t * WS[i] * spd));
+  }
+  return d * 1.15;
+}
+
+// 高度（0..1 归一前，返回真实米数）
+float waveH(vec2 p, float t){
+  vec2  pw  = p + waveDisp(p, t);
+  float spd = 0.55 + uWind * 0.0095;
+  float h = 0.0;
+  for(int i=0;i<6;i++){
+    vec2  D = dirOf(i);
+    float K = kOf(i);
+    h += sin(dot(pw, D) * K + t * WS[i] * spd) * WW[i];
+  }
+  return h;
+}
+
+// 解析梯度
+vec2 waveGrad(vec2 p, float t){
+  vec2  pw  = p + waveDisp(p, t);
+  float spd = 0.55 + uWind * 0.0095;
+  vec2 g = vec2(0.0);
+  for(int i=0;i<6;i++){
+    vec2  D = dirOf(i);
+    float K = kOf(i);
+    g += D * (K * cos(dot(pw, D) * K + t * WS[i] * spd) * WW[i]);
+  }
+  return g;
+}
+
+// 岸线：往 -z 方向是海。返回那一列的岸线 z
+float shoreZ(float x){
+  return -1.9 + sin(x * 0.31) * 0.55 + sin(x * 0.117 + 1.7) * 1.05 + sin(x * 0.53 + 0.4) * 0.22;
+}
+
+// 水深（米），<=0 就是沙滩
+float depthAt(vec2 p){
+  return shoreZ(p.x) - p.z;
+}
+
+vec3 skyColor(vec3 d, vec3 sunDir, out float sunGlow){
+  float y = clamp(d.y, 0.0, 1.0);
+  vec3 c;
+  if(y < 0.30){
+    c = mix(SKY_HOR, SKY_LOW, smoothstep(0.0, 0.10, y));
+    c = mix(c, SKY_MID, smoothstep(0.10, 0.30, y));
+  } else {
+    c = mix(SKY_MID, SKY_TOP, smoothstep(0.30, 0.85, y));
+  }
+  float sd = max(dot(d, sunDir), 0.0);
+  sunGlow = pow(sd, 6.0) * 0.55 + pow(sd, 60.0) * 0.9;
+  c += vec3(1.0, 0.72, 0.42) * pow(sd, 6.0) * 0.45;
+  c += vec3(1.0, 0.88, 0.68) * pow(sd, 220.0) * 1.4;
+  return c;
+}
+
+float hash21(vec2 p){
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float vnoise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  f = f*f*(3.0-2.0*f);
+  float a = hash21(i), b = hash21(i+vec2(1,0));
+  float c = hash21(i+vec2(0,1)), d2 = hash21(i+vec2(1,1));
+  return mix(mix(a,b,f.x), mix(c,d2,f.x), f.y);
+}
+
+void main(){
+  initWaves();
+
+  vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
+
+  // 相机：站在沙滩上，眼高 1.6m，朝 -z，略微下俯
+  vec3 camPos = vec3(0.0, 1.62, 0.0);
+  float pitch = -0.115;
+  float yaw   = 0.0;
+  vec3 fwd   = vec3(sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch));
+  vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
+  vec3 up    = cross(right, fwd);
+  float fov = 1.05;
+  vec3 ray = normalize(fwd + right * uv.x * fov + up * uv.y * fov);
+
+  // 太阳
+  float sunElev = radians(mix(2.0, 34.0, uSunY / 100.0));
+  float sunAz   = radians(-28.0);
+  vec3 sunDir = normalize(vec3(cos(sunElev) * sin(sunAz), sin(sunElev), cos(sunElev) * cos(sunAz)));
+  vec3 sunCol = vec3(1.00, 0.80, 0.60);
+
+  float haze = uHaze / 100.0;
+  vec3 hazeCol = mix(vec3(0.62, 0.60, 0.62), SKY_HOR, 0.55);
+
+  float sunGlow = 0.0;
+  vec3 col;
+  float distW = 1e9;
+
+  if(ray.y > -0.0008){
+    // ===== 天空 =====
+    col = skyColor(ray, sunDir, sunGlow);
+    // 远处一点云带
+    if(ray.y > 0.01){
+      vec2 cp = ray.xz / max(ray.y, 0.02) * 0.35;
+      float cl = vnoise(cp * 1.4 + vec2(uTime * 0.004, 0.0)) * 0.6
+               + vnoise(cp * 3.1 - vec2(uTime * 0.007, 0.0)) * 0.4;
+      float band = smoothstep(0.02, 0.10, ray.y) * (1.0 - smoothstep(0.28, 0.62, ray.y));
+      col = mix(col, vec3(0.94, 0.73, 0.58), smoothstep(0.62, 0.86, cl) * band * 0.55);
+    }
+    // 地平线附近的雾
+    float hb = 1.0 - smoothstep(0.0, 0.055, abs(ray.y));
+    col = mix(col, hazeCol, hb * haze * 0.72);
+  } else {
+    // ===== 跟水面 y=0 求交 =====
+    float tHit = -camPos.y / ray.y;
+    vec3  wp   = camPos + ray * tHit;
+
+    // 用真实波浪高度修正一次交点
+    float t2 = tHit;
+    for(int it=0; it<2; it++){
+      vec3 pp = camPos + ray * t2;
+      float hh = waveH(pp.xz, uTime) * (uAmp / 100.0) * 0.28;
+      float tt = -(camPos.y - hh) / ray.y;
+      t2 = mix(t2, tt, 0.75);
+    }
+    wp = camPos + ray * t2;
+    distW = length(wp - camPos);
+
+    float dep = depthAt(wp.xz);
+    float ampK = (uAmp / 100.0);
+
+    // 水深越浅，浪越高越陡（起浪带）
+    float shoal = smoothstep(9.0, 0.0, dep);          // 0 深 1 浅
+    float ampScale = ampK * (0.28 + shoal * 0.95);
+
+    vec2 g = waveGrad(wp.xz, uTime) * ampScale;
+    vec3 N = normalize(vec3(-g.x * 1.5, 1.0, -g.y * 1.5));
+
+    vec3 V = normalize(camPos - wp);
+
+    if(dep <= 0.0){
+      // ===== 沙滩 =====
+      float dry = smoothstep(-2.4, 0.55, dep);   // 越靠里越干
+      vec3 sand = mix(SAND_WET, SAND_DRY, dry);
+      // 湿沙反光（贴着水线那圈潮的）
+      float wet = smoothstep(1.6, 0.0, -dep) * (1.0 - smoothstep(0.0, 0.25, -dep));
+      vec3 Sn = normalize(vec3(
+        (vnoise(wp.xz * 3.1) - 0.5) * 0.10,
+        1.0,
+        (vnoise(wp.xz * 3.1 + 7.3) - 0.5) * 0.10));
+      float sandLit = 0.50 + 0.50 * max(dot(Sn, sunDir), 0.0);
+      sand *= sandLit;
+      sand += sunCol * pow(max(dot(reflect(-V, Sn), sunDir), 0.0), 22.0) * wet * 0.55;
+      // 沙纹
+      float ripple = sin(wp.x * 5.3 + vnoise(wp.xz * 1.7) * 2.5) * 0.5 + 0.5;
+      sand *= 0.92 + ripple * 0.16;
+      col = sand;
+      // 远处雾
+      float f = 1.0 - exp(-distW * 0.010 * (0.6 + haze));
+      col = mix(col, hazeCol, f * 0.85);
+    } else {
+      // ===== 水面 =====
+      // 水的颜色：浅处透沙，深处深蓝
+      float dp = smoothstep(0.0, 14.0, dep);
+      vec3 base = mix(W_SHALLOW, W_MID, smoothstep(0.0, 2.6, dep));
+      base = mix(base, W_DEEP, dp);
+
+      // 天空反射
+      vec3 R = reflect(-V, N);
+      float sunG2;
+      vec3 refl = skyColor(R, sunDir, sunG2);
+      float fres = pow(1.0 - max(dot(N, V), 0.0), 4.2);
+      fres = mix(0.035, 1.0, fres);
+
+      // 天光漫射
+      float diff = 0.42 + 0.58 * max(dot(N, sunDir), 0.0);
+      vec3 water = base * diff;
+
+      // 透光：波峰后面透出亮（背光处）
+      float sss = pow(max(dot(-N, sunDir), 0.0), 2.2);
+      water += vec3(0.10, 0.30, 0.26) * sss * 0.55 * ampK;
+
+      // 太阳镜面（贵的那个：碎开的一条）
+      vec3 H = normalize(V + sunDir);
+      float ndh = max(dot(N, H), 0.0);
+      float spec = pow(ndh, 480.0) * 9.0 + pow(ndh, 90.0) * 0.55;
+
+      col = mix(water, refl, fres * 0.86);
+      col += sunCol * spec;
+
+      // ===== 白花 =====
+      // 陡度 + 浅水 + 一点的噪声打碎
+      float steep = length(g) * 3.4;
+      float foamMask = smoothstep(0.62, 1.05, steep) * smoothstep(6.0, 0.5, dep);
+      float fn = vnoise(wp.xz * 2.6 + vec2(uTime * 0.10, uTime * -0.06));
+      fn = fn * 0.6 + vnoise(wp.xz * 7.1 - vec2(uTime * 0.22, 0.0)) * 0.4;
+      foamMask *= smoothstep(0.34, 0.72, fn);
+      // 水线那一条永远有白沫
+      float waterline = smoothstep(1.15, 0.0, dep) * smoothstep(-0.02, 0.35, dep);
+      foamMask = max(foamMask, waterline * smoothstep(0.25, 0.65, fn) * 0.85);
+      foamMask *= (uFoam / 100.0);
+
+      vec3 foamCol = vec3(0.92, 0.95, 0.97) * (0.60 + 0.40 * max(dot(N, sunDir), 0.0));
+      col = mix(col, foamCol, clamp(foamMask, 0.0, 1.0) * 0.92);
+
+      // 远处雾（按距离，不是按像素）
+      float f = 1.0 - exp(-distW * 0.0042 * (0.5 + haze * 1.6));
+      col = mix(col, hazeCol, clamp(f, 0.0, 0.94));
+    }
+  }
+
+  // 暗角 + 极轻的胶片颗粒
+  vec2 q = gl_FragCoord.xy / uRes - 0.5;
+  float vig = 1.0 - dot(q, q) * 0.62;
+  col *= vig;
+  float gr = hash21(gl_FragCoord.xy + fract(uTime) * 91.7) - 0.5;
+  col += gr * 0.012;
+
+  fragColor = vec4(pow(max(col, 0.0), vec3(1.0 / 1.02)), 1.0);
+}
+`;
+
+function compile(type, src){
+  var s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if(!gl.getShaderParameter(s, gl.COMPILE_STATUS)){
+    throw new Error('shader: ' + gl.getShaderInfoLog(s));
+  }
+  return s;
+}
+
+var prog = gl.createProgram();
+gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog);
+if(!gl.getProgramParameter(prog, gl.LINK_STATUS)){
+  throw new Error('link: ' + gl.getProgramInfoLog(prog));
+}
+gl.useProgram(prog);
+
+var buf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+var aPos = gl.getAttribLocation(prog, 'aPos');
+gl.enableVertexAttribArray(aPos);
+gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+var U = {};
+['uRes','uTime','uAmp','uWind','uFoam','uSunY','uHaze'].forEach(function(n){
+  U[n] = gl.getUniformLocation(prog, n);
+});
+
 function resize(){
-  DPR = Math.min(window.devicePixelRatio || 1, 2);
-  W = cv.width  = Math.floor(innerWidth  * DPR);
-  H = cv.height = Math.floor(innerHeight * DPR);
-  cv.style.width  = innerWidth  + 'px';
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width  = Math.floor(innerWidth  * dpr);
+  cv.height = Math.floor(innerHeight * dpr);
+  cv.style.width  = innerWidth + 'px';
   cv.style.height = innerHeight + 'px';
+  gl.viewport(0, 0, cv.width, cv.height);
 }
-
-function hash(n){ var s = Math.sin(n*127.1)*43758.5453; return s - Math.floor(s); }
-
-function draw(t){
-  var horizon = H * 0.44;
-  var SUNX = W * 0.5;
-
-  var wind  = P.wind  / 100;
-  var wave  = P.wave  / 100;
-  var glint = P.glint / 100;
-  var haze  = P.haze  / 100;
-
-  /* ===== 天空 ===== */
-  var sky = ctx.createLinearGradient(0, 0, 0, horizon);
-  sky.addColorStop(0.00, '#16233d');
-  sky.addColorStop(0.45, '#4a4a63');
-  sky.addColorStop(0.72, '#b5684a');
-  sky.addColorStop(0.90, '#e8a463');
-  sky.addColorStop(1.00, '#ffd9a0');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, W, horizon + 1);
-
-  /* 太阳 */
-  var sunR = H * 0.052;
-  var sunY = horizon - sunR * 0.35;
-  var g = ctx.createRadialGradient(SUNX, sunY, 0, SUNX, sunY, sunR * 6);
-  g.addColorStop(0.00, 'rgba(255,238,200,0.95)');
-  g.addColorStop(0.06, 'rgba(255,214,150,0.55)');
-  g.addColorStop(0.28, 'rgba(240,150,90,0.22)');
-  g.addColorStop(1.00, 'rgba(200,100,70,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, W, horizon);
-
-  ctx.beginPath();
-  ctx.arc(SUNX, sunY, sunR, 0, Math.PI*2);
-  ctx.fillStyle = 'rgba(255,246,224,0.92)';
-  ctx.fill();
-
-  /* ===== 海 ===== */
-  var sea = ctx.createLinearGradient(0, horizon, 0, H);
-  sea.addColorStop(0.00, '#8a8f86');
-  sea.addColorStop(0.05, '#4e6172');
-  sea.addColorStop(0.28, '#2c4159');
-  sea.addColorStop(0.62, '#18293d');
-  sea.addColorStop(1.00, '#0b1521');
-  ctx.fillStyle = sea;
-  ctx.fillRect(0, horizon, W, H - horizon);
-
-  /* ===== 反光带 ===== */
-  var rows = 140;
-  var tf = Math.floor(t * (0.8 + wind * 2.2));
-  for (var i = 0; i < rows; i++){
-    var p = i / rows;
-    var y = horizon + Math.pow(p, 1.9) * (H - horizon);
-    var rowH = Math.max(1, (H - horizon) * 0.006 * (0.25 + p * 2.2));
-    var spread = 0.035 + p * 0.42;
-    var halfW = W * spread * 0.5;
-    var alpha = glint * (1 - Math.pow(p, 1.5)) * 0.55;
-    if (alpha <= 0.002) continue;
-
-    var segs = 6 + Math.floor(p * 10);
-    for (var s = 0; s < segs; s++){
-      var n1 = hash(i * 13.7 + s * 5.1 + tf * 0.37);
-      var n2 = hash(i * 7.3 + s * 11.9);
-      if (n1 < 0.42) continue;
-      var cx = SUNX + (n2 - 0.5) * 2 * halfW;
-      var segW = W * 0.004 + W * 0.028 * n2 * (0.2 + p);
-      var a = alpha * (0.35 + n1 * 0.65);
-      if (a > 1) a = 1;
-      ctx.fillStyle = 'rgba(255, 226, 168, ' + a.toFixed(3) + ')';
-      ctx.fillRect(cx - segW*0.5, y, segW, rowH);
-    }
-  }
-
-  /* ===== 浪 ===== */
-  var N = 90;
-  for (var k = N - 1; k >= 0; k--){
-    var q = k / N;
-    var py = horizon + Math.pow(q, 2.4) * (H - horizon);
-    if (py > H) break;
-
-    var amp   = (1.2 + q * 26) * (0.35 + wave * 1.5);
-    var segH  = 0.8 + q * 5.5;
-    var speed = 9 + wind * 26;
-    var yOff  = ((t * speed + k * 26.5) % 26.5) - 13;
-
-    var yy = py + yOff * (0.15 + q * 1.6);
-    if (yy < horizon || yy > H) continue;
-
-    var a2 = (0.055 + q * 0.32) * (0.4 + wave);
-    a2 *= (1 - Math.pow(q, 3) * 0.25);
-    if (a2 > 1) a2 = 1;
-
-    ctx.beginPath();
-    var step = Math.max(6, Math.floor(W / 90));
-    for (var x = -step; x <= W + step; x += step){
-      var ph = x * (0.0016 + q * 0.0042) + t * (0.7 + wind * 1.6) + k * 0.9;
-      var h1 = Math.sin(ph) * amp * 0.55;
-      var h2 = Math.sin(ph * 2.3 + 1.7) * amp * 0.28;
-      var h3 = Math.sin(ph * 4.1 + 0.4) * amp * 0.14;
-      var yv = yy + (h1 + h2 + h3) * (0.35 + q * 0.9);
-      if (x === -step) ctx.moveTo(x, yv); else ctx.lineTo(x, yv);
-    }
-    ctx.strokeStyle = 'rgba(214, 236, 250, ' + a2.toFixed(3) + ')';
-    ctx.lineWidth = segH * DPR;
-    ctx.stroke();
-  }
-
-  /* ===== 地平线雾 ===== */
-  if (haze > 0.01){
-    var hz = ctx.createLinearGradient(0, horizon - H*0.055, 0, horizon + H*0.075);
-    hz.addColorStop(0,    'rgba(232,196,164,0)');
-    hz.addColorStop(0.42, 'rgba(232,196,164,' + (haze*0.55).toFixed(3) + ')');
-    hz.addColorStop(1,    'rgba(120,140,160,0)');
-    ctx.fillStyle = hz;
-    ctx.fillRect(0, horizon - H*0.055, W, H*0.13);
-  }
-
-  /* ===== 暗角 ===== */
-  var vg = ctx.createRadialGradient(W*0.5, H*0.52, Math.min(W,H)*0.28, W*0.5, H*0.52, Math.max(W,H)*0.78);
-  vg.addColorStop(0, 'rgba(0,0,0,0)');
-  vg.addColorStop(1, 'rgba(0,0,0,0.42)');
-  ctx.fillStyle = vg;
-  ctx.fillRect(0, 0, W, H);
-}
+addEventListener('resize', resize);
+resize();
 
 var t0 = performance.now();
-function loop(now){
-  draw((now - t0) / 1000);
-  requestAnimationFrame(loop);
+function frame(now){
+  var t = (now - t0) / 1000;
+  gl.uniform2f(U.uRes, cv.width, cv.height);
+  gl.uniform1f(U.uTime, t);
+  gl.uniform1f(U.uAmp,  P.amp);
+  gl.uniform1f(U.uWind, P.wind);
+  gl.uniform1f(U.uFoam, P.foam);
+  gl.uniform1f(U.uSunY, P.sunY);
+  gl.uniform1f(U.uHaze, P.haze);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  requestAnimationFrame(frame);
 }
-resize();
-addEventListener('resize', resize);
-requestAnimationFrame(loop);
+requestAnimationFrame(frame);
+
 })();
 </script>
 </body>
