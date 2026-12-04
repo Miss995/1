@@ -61,7 +61,12 @@ const _isGL2 = !!gl;
 if(!gl) gl = cv.getContext('webgl', {antialias:true, alpha:false, powerPreference:'high-performance'});
 // 【2026-11-28 02:42】棱线要用 fwidth（导数）。WebGL2 自带，WebGL1 要扩展且这台机不支持。
 // 所以由 JS 决定注不注入这个宏 —— 注入不了就整段走 #else，画面照常、只是没有棱线。
-const _FS_DEFINE = _isGL2 ? '#define HAS_DERIV 1' : '';   // 【2026-12-04】这次真的拼进 FS 了，之前只定义没用
+// 【2026-12-04 19:30 踩坑】上一版以为 _isGL2 就能用 fwidth → 编译报 "0:777 'fwidth' : no matching overloaded function found"。
+// 真因：这个 shader 开头没有 #version 300 es，所以就算是 webgl2 的 context，编译时也按 GLSL ES 1.00 走，
+// 而 ES 1.00 里 fwidth 属于 GL_OES_standard_derivatives 扩展（这台机不支持）→ 函数根本不存在。
+// 结论：想要 fwidth，必须把整份 shader 升到 #version 300 es（VS/FS/bloom 各 pass 都要改 attribute→in、texture2D→texture、gl_FragColor→out）。
+// 在那之前，宏一律留空 —— 棱线那段会自动走 #else，画面照常。
+const _FS_DEFINE = '';
 const fatalEl = document.getElementById('fatal');
 function fatal(msg){ fatalEl.style.display='block'; fatalEl.textContent = msg; }
 
