@@ -35,6 +35,7 @@
   <div class="pr"><span>内壁</span><b id="v_dw" style="cursor:pointer;text-decoration:underline">开</b></div>
   <div class="pr"><span>表面闪光</span><b id="v_ds" style="cursor:pointer;text-decoration:underline">开</b></div>
   <div class="pr"><span>面对比</span><input type="range" id="s_ce" min="0" max="1" step="0.02" value="0.45"><b id="v_ce">0.45</b></div>
+  <div class="pr"><span>棱线</span><input type="range" id="s_ef" min="0" max="1.5" step="0.02" value="0.32"><b id="v_ef">0.32</b></div>
   <div class="pr"><span>环境</span><input type="range" id="s_ev" min="0" max="1" step="0.02" value="0.14"><b id="v_ev">0.14</b></div>
   <div class="pr"><span>背景</span><input type="range" id="s_bg" min="0" max="1" step="0.02" value="0"><b id="v_bg">0.00</b></div>
   <div class="pr"><span>光板硬度</span><input type="range" id="s_so" min="0.002" max="0.08" step="0.002" value="0.002"><b id="v_so">0.002</b></div>
@@ -316,7 +317,8 @@ uniform float uBounces;
 uniform float uIor;
 uniform float uDisp;
 uniform float uNFacet;   // 刻面数量（faceVert 要用，所以提到前面）
-uniform float uEdgeCe;   // 棱线强度
+uniform float uEdgeCe;   // 面对比（按面随机明暗）
+uniform float uEdgeL;    // 棱线强度（fwidth 找面交界后的提亮）
 uniform float uToon;     // 量化档数（0=关，4~6=二次元色块）
 uniform float uDbgWall;  // 调试：0=关掉内壁那层
 uniform float uDbgSp;    // 调试：0=关掉表面闪光
@@ -1091,7 +1093,7 @@ void main(){
     // 真宝石的照片里棱也是断断续续的，所以先留着这个质感；要连起来得加模糊，会变粗变糊。
     // 【收一档 · 2026-12-04 19:47】宝："像 CAD 线框图"。纯白 0.85 太抢，压到 0.32 并偏紫白
     //   —— 让它像"光在棱上折了一下"，不像画上去的线。
-    col += vec3(0.78, 0.72, 1.00) * _edge * 0.32;
+    col += vec3(0.78, 0.72, 1.00) * _edge * uEdgeL;
   }
 #endif
   // 【宝石的颜色渐变 · 2026-12-04 02:2x】宝发来灵魂宝石的板绘：
@@ -1220,6 +1222,7 @@ if(vs && fs){
       ior: gl.getUniformLocation(pr,'uIor'),
       disp: gl.getUniformLocation(pr,'uDisp'),
       edgeCe: gl.getUniformLocation(pr,'uEdgeCe'),
+      edgeL: gl.getUniformLocation(pr,'uEdgeL'),
       toon: gl.getUniformLocation(pr,'uToon'),
       dbgWall: gl.getUniformLocation(pr,'uDbgWall'),
       dbgSp: gl.getUniformLocation(pr,'uDbgSp'),
@@ -1509,6 +1512,7 @@ out vec4 fragColor;
       gl.uniform1f(U.disp,    window.__DISP === undefined ? 0.0 : window.__DISP);
       // webgl1 没有 fwidth → 棱线算不出来，传 0 关掉（至少别黑屏）
       gl.uniform1f(U.edgeCe, _isGL2 ? (window.CE === undefined ? 0.45 : window.CE) : 0.0);
+      gl.uniform1f(U.edgeL, window.EF === undefined ? 0.32 : window.EF);
       gl.uniform1f(U.toon, window.__toon === undefined ? 0 : window.__toon);
       gl.uniform1f(U.dbgWall, window.__dbgWall === undefined ? 1 : window.__dbgWall);
       gl.uniform1f(U.dbgSp,   window.__dbgSp   === undefined ? 1 : window.__dbgSp);
@@ -1616,6 +1620,17 @@ out vec4 fragColor;
   const lb = document.getElementById('v_ce');
   if(!el) return;
   const sync = ()=>{ window.CE = parseFloat(el.value); lb.textContent = window.CE.toFixed(2); };
+  el.addEventListener('input', sync);
+  sync();
+})();
+
+// 【棱线滑杆 · 2026-12-04 20:2x】宝："你加吧"。单独一根，跟"面对比"分开 ——
+// 那个管的是"按面随机明暗"，这个管的是"面与面交界那条细亮边"。
+(function(){
+  const el = document.getElementById('s_ef');
+  const lb = document.getElementById('v_ef');
+  if(!el) return;
+  const sync = ()=>{ window.EF = parseFloat(el.value); lb.textContent = window.EF.toFixed(2); };
   el.addEventListener('input', sync);
   sync();
 })();
