@@ -66,7 +66,7 @@ if(!gl) gl = cv.getContext('webgl', {antialias:true, alpha:false, powerPreferenc
 // 而 ES 1.00 里 fwidth 属于 GL_OES_standard_derivatives 扩展（这台机不支持）→ 函数根本不存在。
 // 结论：想要 fwidth，必须把整份 shader 升到 #version 300 es（VS/FS/bloom 各 pass 都要改 attribute→in、texture2D→texture、gl_FragColor→out）。
 // 在那之前，宏一律留空 —— 棱线那段会自动走 #else，画面照常。
-const _FS_DEFINE = '';
+const _FS_DEFINE = '#define HAS_DERIV 1';
 const fatalEl = document.getElementById('fatal');
 function fatal(msg){ fatalEl.style.display='block'; fatalEl.textContent = msg; }
 
@@ -304,10 +304,12 @@ buildFacets(N);
 if(!gl){ fatal('WebGL 没起来。'); }
 else{
 
-const VS = `attribute vec2 aP; void main(){ gl_Position = vec4(aP,0.0,1.0); }`;
+const VS = `#version 300 es\nin vec2 aP; void main(){ gl_Position = vec4(aP,0.0,1.0); }`;
 
-const FS = `${_FS_DEFINE}
+const FS = `#version 300 es
+${_FS_DEFINE}
 precision highp float;
+out vec4 fragColor;
 uniform vec2  uRes;
 uniform float uTime;
 uniform float uBounces;
@@ -341,7 +343,7 @@ uniform sampler2D uVertTex;   // 每面 3 个顶点方向（烘成一张纹理�
 vec3 faceVert(float idx, float k, vec3 n, float d){
   float w = uNFacet * 3.0;
   float u = (idx * 3.0 + k + 0.5) / w;
-  vec3 v = normalize(texture2D(uVertTex, vec2(u, 0.5)).rgb * 2.0 - 1.0);
+  vec3 v = normalize(texture(uVertTex, vec2(u, 0.5)).rgb * 2.0 - 1.0);
   float dn = dot(v, n);
   if(abs(dn) < 1e-3) return v * d;
   return v * (d / dn);   // 沿 v 走到平面上
@@ -409,7 +411,7 @@ vec3 facetNormal(vec3 p){
   float theta = acos(clamp(lp.y, -1.0, 1.0));        // 0..PI
   vec2 uv = vec2(phi / 6.28318530718 + 0.5,
                  theta / 3.14159265359);
-  vec3 n = texture2D(uFacetMap, uv).rgb * 2.0 - 1.0; // 存的是 (n*0.5+0.5)
+  vec3 n = texture(uFacetMap, uv).rgb * 2.0 - 1.0; // 存的是 (n*0.5+0.5)
   return normalize(rotY(uSpin) * n);                 // 法线转回世界
 }
 
@@ -1150,7 +1152,7 @@ void main(){
     col += (_rain - 0.5) * _ov * 0.32;   // 2026-12-04 宝：边缘偏色加强一点
   }
 
-  gl_FragColor = vec4(col, 1.0);
+  fragColor = vec4(col, 1.0);
 }
 `;
 
@@ -1165,8 +1167,9 @@ function compile(type, src){
 }
 
 // ===== 烘焙：方向 → 最近刻面法线（只跑一次）=====
-const BAKE_FS = `
+const BAKE_FS = `#version 300 es
 precision highp float;
+out vec4 fragColor;
 uniform vec2  uRes;
 uniform float uNFacet;
 uniform vec4  uFacet[${MAXF}];
@@ -1185,7 +1188,7 @@ void main(){
     float dd = dot(d, f);
     if(dd > best){ best = dd; bestC = f; }
   }
-  gl_FragColor = vec4(normalize(bestC) * 0.5 + 0.5, 1.0);
+  fragColor = vec4(normalize(bestC) * 0.5 + 0.5, 1.0);
 }
 `;
 
@@ -1341,13 +1344,16 @@ if(vs && fs){
     // 真做：场景 → 离屏纹理 → 亮部提取+横向模糊 → 纵向模糊 → 合成上屏。
     // 模糊在 1/4 分辨率上做（省算力，bloom 本来就该是软的）。
     // ===================================================================
-    const BL_VS = `attribute vec2 aP;
-      varying vec2 vUv;
+    const BL_VS = `#version 300 es
+in vec2 aP;
+      out vec2 vUv;
       void main(){ vUv = aP * 0.5 + 0.5; gl_Position = vec4(aP, 0.0, 1.0); }`;
 
     // 亮部提取 + 横向高斯（9 tap，权重 exp(-i²·0.26)）
-    const BL_H = `precision highp float;
-      varying vec2 vUv;
+    const BL_H = `#version 300 es
+precision highp float;
+out vec4 fragColor;
+      in vec2 vUv;
       uniform sampler2D uTex;
       uniform vec2 uTexel;
       uniform float uThresh;
@@ -1355,38 +1361,42 @@ if(vs && fs){
         vec3 c = vec3(0.0); float wsum = 0.0;
         for(int i=-4;i<=4;i++){
           float w = exp(-float(i*i) * 0.26);
-          vec3 s = texture2D(uTex, vUv + vec2(float(i) * uTexel.x * 2.0, 0.0)).rgb;
+          vec3 s = texture(uTex, vUv + vec2(float(i) * uTexel.x * 2.0, 0.0)).rgb;
           c += max(s - uThresh, vec3(0.0)) * w;
           wsum += w;
         }
-        gl_FragColor = vec4(c / wsum, 1.0);
+        fragColor = vec4(c / wsum, 1.0);
       }`;
 
     // 纵向高斯
-    const BL_V = `precision highp float;
-      varying vec2 vUv;
+    const BL_V = `#version 300 es
+precision highp float;
+out vec4 fragColor;
+      in vec2 vUv;
       uniform sampler2D uTex;
       uniform vec2 uTexel;
       void main(){
         vec3 c = vec3(0.0); float wsum = 0.0;
         for(int i=-4;i<=4;i++){
           float w = exp(-float(i*i) * 0.26);
-          c += texture2D(uTex, vUv + vec2(0.0, float(i) * uTexel.y * 2.0)).rgb * w;
+          c += texture(uTex, vUv + vec2(0.0, float(i) * uTexel.y * 2.0)).rgb * w;
           wsum += w;
         }
-        gl_FragColor = vec4(c / wsum, 1.0);
+        fragColor = vec4(c / wsum, 1.0);
       }`;
 
     // 合成：原图 + 模糊后的亮部
-    const BL_C = `precision highp float;
-      varying vec2 vUv;
+    const BL_C = `#version 300 es
+precision highp float;
+out vec4 fragColor;
+      in vec2 vUv;
       uniform sampler2D uScene;
       uniform sampler2D uBloom;
       uniform float uStr;
       void main(){
-        vec3 s = texture2D(uScene, vUv).rgb;
-        vec3 b = texture2D(uBloom, vUv).rgb;
-        gl_FragColor = vec4(s + b * uStr, 1.0);
+        vec3 s = texture(uScene, vUv).rgb;
+        vec3 b = texture(uBloom, vUv).rgb;
+        fragColor = vec4(s + b * uStr, 1.0);
       }`;
 
     function blCompile(type, src){
