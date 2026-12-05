@@ -181,13 +181,14 @@ void main(){
   float pa = dot(nb, normalize(vec3( 1.00,  0.35,  0.20)));
   float pb = dot(nb, normalize(vec3(-0.40,  1.00,  0.30)));
   float pc = dot(nb, normalize(vec3( 0.20, -0.50,  1.00)));
-  vec3 g = vec3(pa, pb, pc) * 3.6;                 // 3.6 = 里面那套刻面的密度
-  vec3 f = fract(g) - 0.5;
-  float innerEdge = 1.0 - smoothstep(0.0, 0.055, min(min(abs(f.x), abs(f.y)), abs(f.z)));
+  // 【v13 · 不要线】里面那层就是几块深浅不同的区域 —— 不画任何棱。
+  //   块与块之间的边由颜色差自己分出来；画线会立刻变成渔网。
+  vec3 g = vec3(pa, pb, pc) * 1.7;                 // 1.7 = 块的大小（越小块越大）
   float innerTone = h31(floor(g) + 11.0);
 
-  vec3 innerCol = mix(vec3(0.26, 0.09, 0.46), vec3(0.64, 0.40, 0.94), innerTone);
-  innerCol += vec3(0.52, 0.42, 0.72) * innerEdge * 0.85;   // 里面那层的棱
+  vec3 innerCol = mix(vec3(0.235, 0.075, 0.430), vec3(0.640, 0.400, 0.950), innerTone);
+  // 让它有一点点方向感，不至于像随机色块
+  innerCol *= 0.90 + 0.20 * clamp(dot(nb, normalize(vec3(0.2, 0.5, 1.0))), 0.0, 1.0);
 
   // 只在「本面内部」透出来，靠近本面棱线的地方压掉（不然会和正面棱线打架）
   float innerMask = smoothstep(0.02, 0.22, d);
