@@ -3,70 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>gem · ref路</title>
+<title>gem · ref路 v3</title>
 <style>
   html,body{margin:0;padding:0;height:100%;background:#07040c;overflow:hidden;
     -webkit-tap-highlight-color:transparent;}
-  canvas{display:block;width:100vw;height:100vh;}
+  canvas{display:block;width:100vw;height:100vh;touch-action:none;}
   #ui{position:fixed;left:0;right:0;bottom:0;padding:10px 14px 18px;
       font:12px/1.6 -apple-system,"PingFang SC",sans-serif;color:#cfc6de;
-      background:linear-gradient(to top,rgba(7,4,12,.92),rgba(7,4,12,0));
       user-select:none;-webkit-user-select:none;}
   .row{display:flex;align-items:center;gap:8px;margin:3px 0;}
-  .row span:first-child{width:64px;flex:none;opacity:.75;}
+  .row span:first-child{width:64px;flex:none;opacity:.72;}
   .row input[type=range]{flex:1;height:18px;accent-color:#a98cf0;}
-  .row span:last-child{width:42px;flex:none;text-align:right;font-variant-numeric:tabular-nums;opacity:.55;}
+  .row span:last-child{width:44px;flex:none;text-align:right;font-variant-numeric:tabular-nums;opacity:.5;}
   #tag{position:fixed;left:12px;top:12px;font:11px/1.5 ui-monospace,monospace;color:#6f5f8f;}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="tag">gem · ref路线 v1</div>
+<div id="tag">gem · ref路线 v3</div>
 <div id="ui">
-  <div class="row"><span>棱线</span><input id="s_rim" type="range" min="0" max="1" step="0.01" value="0.62"><span id="v_rim">0.62</span></div>
-  <div class="row"><span>面间差</span><input id="s_var" type="range" min="0" max="0.3" step="0.005" value="0.07"><span id="v_var">0.07</span></div>
-  <div class="row"><span>背面透</span><input id="s_bk" type="range" min="0" max="1" step="0.01" value="0.55"><span id="v_bk">0.55</span></div>
-  <div class="row"><span>渐压强</span><input id="s_grad" type="range" min="0.2" max="2.2" step="0.05" value="1.0"><span id="v_grad">1.00</span></div>
+  <div class="row"><span>大小</span><input id="s_sz" type="range" min="0.35" max="0.95" step="0.005" value="0.60"><span id="v_sz">0.600</span></div>
+  <div class="row"><span>棱线</span><input id="s_rim" type="range" min="0" max="1" step="0.01" value="0.45"><span id="v_rim">0.45</span></div>
+  <div class="row"><span>面间差</span><input id="s_var" type="range" min="0" max="0.3" step="0.005" value="0.07"><span id="v_var">0.070</span></div>
+  <div class="row"><span>折射</span><input id="s_ref" type="range" min="0" max="1" step="0.01" value="0.65"><span id="v_ref">0.65</span></div>
+  <div class="row"><span>渐压强</span><input id="s_grad" type="range" min="0.3" max="2.0" step="0.05" value="1.00"><span id="v_grad">1.00</span></div>
 </div>
 <script>
 "use strict";
 const cv = document.getElementById('c');
 let gl = cv.getContext('webgl2', {antialias:true, alpha:false, powerPreference:'high-performance'});
 if(!gl) gl = cv.getContext('webgl', {antialias:true, alpha:false, powerPreference:'high-performance'});
-if(!gl){ document.body.innerHTML = '<p style="color:#fff;padding:20px">这个浏览器没有 WebGL</p>'; }
+if(!gl){ document.body.innerHTML='<p style="color:#fff;padding:20px">这个浏览器没有 WebGL</p>'; }
 
-// ---------- 小工具 ----------
+// ================= 几何：icosphere（原样，跟 facet 那版一致） =================
 const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const norm=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l];};
 
-function mIdent(){return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);}
-function mPersp(fovy,asp,zn,zf){
-  const f=1/Math.tan(fovy*Math.PI/360), nf=1/(zn-zf);
-  return new Float32Array([f/asp,0,0,0, 0,f,0,0, 0,0,(zf+zn)*nf,-1, 0,0,2*zf*zn*nf,0]);
-}
-function mLook(from,to,up){
-  const z=norm(sub(from,to)), x=norm(cross(up,z)), y=cross(z,x);
-  return new Float32Array([x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0,
-                           -dot(x,from),-dot(y,from),-dot(z,from),1]);
-}
-function mMul(a,b){
-  const o=new Float32Array(16);
-  for(let i=0;i<4;i++)for(let j=0;j<4;j++){
-    let s=0; for(let k=0;k<4;k++) s+=a[k*4+j]*b[i*4+k];
-    o[i*4+j]=s;
-  }
-  return o;
-}
-function mRotY(a){const c=Math.cos(a),s=Math.sin(a);
-  return new Float32Array([c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]);}
-function mRotX(a){const c=Math.cos(a),s=Math.sin(a);
-  return new Float32Array([1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]);}
-function mScale(s){return new Float32Array([s,0,0,0, 0,s,0,0, 0,0,s,0, 0,0,0,1]);}
-function mTransZ(z){return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,z,1]);}
-
-// ---------- 二十面体细分（复用原来那套切工） ----------
 function icosphere(subdiv){
   const t=(1+Math.sqrt(5))/2;
   let v=[[-1,t,0],[1,t,0],[-1,-t,0],[1,-t,0],
@@ -93,15 +67,11 @@ function icosphere(subdiv){
   return {v,f};
 }
 
-const SUB = 1;                       // 80 面（正面约 40）
-const G = icosphere(SUB);
-
-// 每面拆成 3 个顶点：位置 / 面法线 / 重心坐标
+const G = icosphere(1);   // 80 面，跟原来一致
 const posArr=[], nrmArr=[], baryArr=[];
 for(const tri of G.f){
   const a=G.v[tri[0]], b=G.v[tri[1]], c=G.v[tri[2]];
   let n = norm(cross(sub(b,a), sub(c,a)));
-  // 保证朝外
   const cen = norm([(a[0]+b[0]+c[0])/3,(a[1]+b[1]+c[1])/3,(a[2]+b[2]+c[2])/3]);
   if(dot(n,cen) < 0) n = [-n[0],-n[1],-n[2]];
   const vs=[a,b,c], bs=[[1,0,0],[0,1,0],[0,0,1]];
@@ -113,7 +83,30 @@ for(const tri of G.f){
 }
 const VCOUNT = posArr.length/3;
 
-// ---------- 着色器 ----------
+// ================= 矩阵 =================
+function mPersp(fovy,asp,zn,zf){
+  const f=1/Math.tan(fovy*Math.PI/360), nf=1/(zn-zf);
+  return new Float32Array([f/asp,0,0,0, 0,f,0,0, 0,0,(zf+zn)*nf,-1, 0,0,2*zf*zn*nf,0]);
+}
+function mLook(from,to,up){
+  const z=norm(sub(from,to)), x=norm(cross(up,z)), y=cross(z,x);
+  return new Float32Array([x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0,
+                           -dot(x,from),-dot(y,from),-dot(z,from),1]);
+}
+function mMul(a,b){
+  const o=new Float32Array(16);
+  for(let i=0;i<4;i++)for(let j=0;j<4;j++){
+    let s=0; for(let k=0;k<4;k++) s+=a[k*4+j]*b[i*4+k];
+    o[i*4+j]=s;
+  }
+  return o;
+}
+function mRotY(a){const c=Math.cos(a),s=Math.sin(a);return new Float32Array([c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]);}
+function mRotX(a){const c=Math.cos(a),s=Math.sin(a);return new Float32Array([1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]);}
+function mScale(s){return new Float32Array([s,0,0,0, 0,s,0,0, 0,0,s,0, 0,0,0,1]);}
+function mTransZ(z){return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,z,1]);}
+
+// ================= 着色器 =================
 const VS = `
 precision highp float;
 attribute vec3 aPos;
@@ -122,256 +115,230 @@ attribute vec3 aBary;
 uniform mat4 uMVP;
 uniform mat4 uModel;
 varying vec3 vBary;
-varying vec3 vNrm;    // 世界空间面法线
-varying vec3 vPos;    // 世界空间位置（球心为原点）
+varying vec3 vNrmW;   // 世界空间面法线（已归一）
+varying vec3 vPosW;   // 世界空间位置
 void main(){
   vec4 wp = uModel * vec4(aPos, 1.0);
-  vPos = wp.xyz;
-  vNrm = normalize(mat3(uModel[0].xyz, uModel[1].xyz, uModel[2].xyz) * aNrm);
+  vPosW = wp.xyz;
+  vNrmW = normalize(mat3(uModel[0].xyz, uModel[1].xyz, uModel[2].xyz) * aNrm);
   vBary = aBary;
   gl_Position = uMVP * vec4(aPos, 1.0);
 }
 `;
 
-// 正面层：均匀渐变底 + 面间微差 + 棱线 + 正面折射的错位（用一层假内部结构）
+// 正面：一段连续渐变 + 面间微差 + 每面内的"背后结构"（按面分，不按屏幕距离分）
 const FS_FRONT = `
 precision highp float;
 varying vec3 vBary;
-varying vec3 vNrm;
-varying vec3 vPos;
-uniform float uRim;       // 棱线强度
-uniform float uFaceVar;   // 面间明暗差
-uniform float uGradK;     // 渐变压强
-uniform float uAlpha;     // 正面整体不透明度
-uniform vec2  uRes;       // 画布像素
-uniform float uRadius;    // 宝石在屏幕上的半径（归一化到短边）
-uniform float uTime;
+varying vec3 vNrmW;
+varying vec3 vPosW;
+uniform float uRim;
+uniform float uVar;
+uniform float uRefract;
+uniform float uGrad;
+uniform vec2  uRes;
+uniform float uRadius;
+uniform vec3  uObjRotZ;   // 没用，占位
 
-float h31(vec3 p){
-  return fract(sin(dot(p, vec3(12.9898,78.233,37.719))) * 43758.5453);
-}
+float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453123); }
+float h31(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
 
 void main(){
-  // ---- 1. 屏面坐标：用画布像素推（比 varying 更稳） ----
-  vec2 px = (gl_FragCoord.xy - 0.5*uRes) / min(uRes.x,uRes.y);   // -0.5..0.5
-  vec2 c  = vec2(0.0, 0.055);                                    // 光心略偏上
-  float r = clamp(length(px - c) / uRadius, 0.0, 1.0);
+  // ---------- 1) 底色：一段连续渐变（没有分段，就没有环） ----------
+  vec2 px = (gl_FragCoord.xy - 0.5*uRes) / min(uRes.x, uRes.y);
+  vec2 ctr = vec2(0.0, 0.050);
+  float r = clamp(length(px - ctr) / uRadius, 0.0, 1.0);
 
-  // ---- 2. 均匀渐变底：中心近白 → 中段浅紫 → 外圈深紫 ----
-  float g = pow(r, 0.86 * uGradK);
-  vec3 core = vec3(1.00, 0.97, 1.00);
-  vec3 mid  = vec3(0.72, 0.54, 0.94);
-  vec3 edge = vec3(0.40, 0.20, 0.66);
-  vec3 col = mix(core, mid, smoothstep(0.00, 0.52, g));
-  col = mix(col, edge, smoothstep(0.55, 1.00, g));
+  // 单一曲线：从中心白，到边缘深紫，中间全靠 pow 过渡
+  float k = pow(clamp(r, 0.0, 1.0), 1.25 * uGrad);
+  vec3 white  = vec3(1.000, 0.975, 1.000);
+  vec3 lilac  = vec3(0.760, 0.560, 0.960);
+  vec3 violet = vec3(0.430, 0.210, 0.720);
+  vec3 deep   = vec3(0.240, 0.090, 0.470);
+  // 用两条"接在一起的二次曲线"也不行，改成一个 lerp 链条但平滑权重（pow 本身连续）
+  vec3 col = mix(white, lilac, smoothstep(0.00, 0.34, k));
+  col = mix(col, violet, smoothstep(0.34, 0.68, k));
+  col = mix(col, deep, smoothstep(0.68, 1.00, k));
 
-  // ---- 3. 面间一点点明暗差（每面一个固定偏移，不动） ----
-  float fid = h31(floor(vNrm*64.0));
-  float lift = (fid - 0.5) * uFaceVar * 2.0;
-  // 再叠一点点朝向差（朝上的面稍亮）
-  float upward = clamp(vNrm.y*0.5+0.5, 0.0, 1.0) - 0.5;
-  col *= 1.0 + lift + upward * 0.10;
+  // ---------- 2) 面间差：每面一个固定偏移 ----------
+  vec3 nid = floor(vNrmW*64.0 + 0.5);
+  float fid = h31(nid);
+  col *= 1.0 + (fid - 0.5) * uVar * 2.0;
 
-  // ---- 4. 假折射：透过去看"后面那层"，按面法线错开一点 ----
-  vec2 warp = vec2(vNrm.x, vNrm.y) * 0.055;      // 每面自己方向的偏移
-  vec2 q = px - c + warp;
-  float back = length(q) / uRadius;              // 后面那层的径向
-  float backRing = smoothstep(0.30,0.34,back) - smoothstep(0.52,0.57,back);
-  col += backRing * vec3(0.18,0.10,0.30) * 0.55;  // 后面结构透出来的暗环（错位感）
-  col = mix(col, col*0.80, smoothstep(0.62,1.0,back)*0.5);
+  // ---------- 3) 折射：透过去看后面那层结构 ----------
+  // 关键：偏移用「本面法线」，分区也用「方向」而不是屏幕距离 → 不会出环
+  vec3 nb = -normalize(vPosW);                 // 视线穿过球心后的方向（背面）
+  nb = normalize(nb + vNrmW * 0.22);            // 每个面把后面推歪一点 = 色散错位
+  // 背后结构：用方向做一个粗略的格子（球面上就是不规则的多边形块）
+  vec3 q = nb * 3.1;
+  vec3 cell = floor(q);
+  float backTone = h31(cell) * 0.5 + h31(cell*1.7) * 0.5;
+  // 格子的边界线 = 后面那层的棱，会随面错开
+  vec3 fq = fract(q) - 0.5;
+  float cellEdge = 1.0 - smoothstep(0.0, 0.09, min(min(abs(fq.x),abs(fq.y)),abs(fq.z)));
 
-  // ---- 5. 棱线：重心坐标到边的距离 ----
+  // 只在这个面「内部」透出来，靠近本面棱线的地方不透（这样不会圈）
   float d = min(min(vBary.x, vBary.y), vBary.z);
-  float rim = 1.0 - smoothstep(0.0, 0.062, d);
-  rim = pow(rim, 1.35);
-  col = mix(col, vec3(0.98,0.96,1.00), rim * uRim);
+  float innerMask = smoothstep(0.03, 0.26, d);
 
-  // ---- 6. 外缘一圈非常淡的白（切边反光） ----
-  float outline = smoothstep(0.94, 0.995, r) * (1.0 - smoothstep(0.995, 1.02, r));
-  col = mix(col, vec3(0.95,0.92,1.00), outline * 0.35);
+  vec3 backCol = mix(vec3(0.30,0.12,0.52), vec3(0.58,0.36,0.86), backTone);
+  backCol += cellEdge * vec3(0.30,0.22,0.45) * 0.55;
+  col = mix(col, backCol, uRefract * innerMask * 0.85);
 
-  gl_FragColor = vec4(col * uAlpha, uAlpha);
+  // ---------- 4) 棱线：细 ----------
+  float w = 0.006 + 0.006 * r;
+  float rim = 1.0 - smoothstep(0.0, w, d);
+  col = mix(col, vec3(0.97, 0.95, 1.00), rim * uRim);
+
+  // ---------- 5) 边缘极淡的切边 ----------
+  col = mix(col, vec3(0.78,0.66,1.00), smoothstep(0.965,1.0,r)*0.18);
+
+  gl_FragColor = vec4(col, 1.0);
 }
 `;
 
-// 背面层：更暗、更实，用来被前面"透过"
+// 背面：更暗更实，被前面透过
 const FS_BACK = `
 precision highp float;
 varying vec3 vBary;
-varying vec3 vNrm;
-varying vec3 vPos;
+varying vec3 vNrmW;
+varying vec3 vPosW;
 uniform float uRim;
-uniform float uFaceVar;
-uniform float uGradK;
+uniform float uVar;
+uniform float uGrad;
 uniform vec2  uRes;
 uniform float uRadius;
 
-float h31(vec3 p){
-  return fract(sin(dot(p, vec3(12.9898,78.233,37.719))) * 43758.5453);
-}
+float h31(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
+
 void main(){
-  vec2 px = (gl_FragCoord.xy - 0.5*uRes) / min(uRes.x,uRes.y);
-  vec2 c  = vec2(0.0, 0.030);
-  float r = clamp(length(px - c) / (uRadius*0.92), 0.0, 1.0);
+  vec2 px = (gl_FragCoord.xy - 0.5*uRes) / min(uRes.x, uRes.y);
+  vec2 ctr = vec2(0.0, 0.020);
+  float r = clamp(length(px - ctr) / (uRadius*0.90), 0.0, 1.0);
+  float k = pow(r, 1.30 * uGrad);
 
-  float g = pow(r, 0.90 * uGradK);
-  vec3 core = vec3(0.62, 0.40, 0.86);
-  vec3 edge = vec3(0.20, 0.08, 0.40);
-  vec3 col = mix(core, edge, smoothstep(0.05, 1.0, g));
+  vec3 a = vec3(0.52, 0.30, 0.78);
+  vec3 b = vec3(0.22, 0.08, 0.42);
+  vec3 col = mix(a, b, smoothstep(0.10, 1.00, k));
 
-  float fid = h31(floor(vNrm*64.0));
-  col *= 1.0 + (fid - 0.5) * uFaceVar * 2.6;
+  vec3 nid = floor(vNrmW*64.0 + 0.5);
+  col *= 1.0 + (h31(nid) - 0.5) * uVar * 2.4;
 
   float d = min(min(vBary.x, vBary.y), vBary.z);
-  float rim = 1.0 - smoothstep(0.0, 0.055, d);
-  col = mix(col, vec3(0.80,0.72,0.96), rim * uRim * 0.75);
+  float rim = 1.0 - smoothstep(0.0, 0.008, d);
+  col = mix(col, vec3(0.62,0.50,0.86), rim * uRim * 0.55);
 
   gl_FragColor = vec4(col, 1.0);
 }
 `;
 
 function sh(type, src){
-  const s = gl.createShader(type);
-  gl.shaderSource(s, src); gl.compileShader(s);
-  if(!gl.getShaderParameter(s, gl.COMPILE_STATUS)){
+  const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){
     console.error(gl.getShaderInfoLog(s));
-    const el=document.getElementById('tag'); if(el) el.textContent = '编译失败: '+gl.getShaderInfoLog(s);
+    document.getElementById('tag').textContent = '编译失败: '+gl.getShaderInfoLog(s).slice(0,260);
     return null;
   }
   return s;
 }
-function prog(vsSrc, fsSrc){
-  const v=sh(gl.VERTEX_SHADER,vsSrc), f=sh(gl.FRAGMENT_SHADER,fsSrc);
-  if(!v||!f) return null;
-  const p=gl.createProgram(); gl.attachShader(p,v); gl.attachShader(p,f); gl.linkProgram(p);
-  if(!gl.getProgramParameter(p, gl.LINK_STATUS)){ console.error(gl.getProgramInfoLog(p)); return null; }
+function prog(vs,fs){
+  const a=sh(gl.VERTEX_SHADER,vs), b=sh(gl.FRAGMENT_SHADER,fs);
+  if(!a||!b) return null;
+  const p=gl.createProgram(); gl.attachShader(p,a); gl.attachShader(p,b); gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS)){
+    console.error(gl.getProgramInfoLog(p));
+    document.getElementById('tag').textContent='链接失败: '+gl.getProgramInfoLog(p).slice(0,260);
+    return null;
+  }
   return p;
 }
-
 const pFront = prog(VS, FS_FRONT);
 const pBack  = prog(VS, FS_BACK);
 
-// ---------- 缓冲 ----------
-const bufPos = gl.createBuffer();
-gl.bindBuffer(gl.ARRAY_BUFFER, bufPos);
-gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(posArr), gl.STATIC_DRAW);
-const bufNrm = gl.createBuffer();
-gl.bindBuffer(gl.ARRAY_BUFFER, bufNrm);
-gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(nrmArr), gl.STATIC_DRAW);
-const bufBary = gl.createBuffer();
-gl.bindBuffer(gl.ARRAY_BUFFER, bufBary);
-gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(baryArr), gl.STATIC_DRAW);
-
+// ================= 缓冲 =================
+function mk(arr){
+  const b=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,b);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); return b;
+}
+const bufPos = mk(posArr), bufNrm = mk(nrmArr), bufBary = mk(baryArr);
 function bindAttribs(p){
-  const aPos = gl.getAttribLocation(p,'aPos');
-  const aNrm = gl.getAttribLocation(p,'aNrm');
-  const aBary= gl.getAttribLocation(p,'aBary');
-  gl.bindBuffer(gl.ARRAY_BUFFER, bufPos);
-  gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos,3,gl.FLOAT,false,0,0);
-  gl.bindBuffer(gl.ARRAY_BUFFER, bufNrm);
-  gl.enableVertexAttribArray(aNrm); gl.vertexAttribPointer(aNrm,3,gl.FLOAT,false,0,0);
-  gl.bindBuffer(gl.ARRAY_BUFFER, bufBary);
-  gl.enableVertexAttribArray(aBary); gl.vertexAttribPointer(aBary,3,gl.FLOAT,false,0,0);
+  const a=gl.getAttribLocation(p,'aPos'), b=gl.getAttribLocation(p,'aNrm'), c=gl.getAttribLocation(p,'aBary');
+  gl.bindBuffer(gl.ARRAY_BUFFER,bufPos);  gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a,3,gl.FLOAT,false,0,0);
+  gl.bindBuffer(gl.ARRAY_BUFFER,bufNrm);  gl.enableVertexAttribArray(b); gl.vertexAttribPointer(b,3,gl.FLOAT,false,0,0);
+  gl.bindBuffer(gl.ARRAY_BUFFER,bufBary); gl.enableVertexAttribArray(c); gl.vertexAttribPointer(c,3,gl.FLOAT,false,0,0);
 }
 
-// ---------- 参数 ----------
-const P = { rim:0.62, faceVar:0.07, back:0.55, grad:1.0 };
-function hook(id, key, dec){
+// ================= 参数 =================
+const ST = { sz:0.60, rim:0.45, var:0.07, ref:0.65, grad:1.00 };
+function hook(id,key,dec){
   const s=document.getElementById('s_'+id), v=document.getElementById('v_'+id);
   if(!s) return;
-  s.addEventListener('input', ()=>{
-    P[key] = parseFloat(s.value);
-    if(v) v.textContent = dec===0 ? P[key].toFixed(0) : P[key].toFixed(dec);
+  s.addEventListener('input',()=>{
+    ST[key]=parseFloat(s.value);
+    if(v) v.textContent = dec===0?String(ST[key]):ST[key].toFixed(dec);
   });
 }
-hook('rim','rim',2); hook('var','faceVar',3); hook('bk','back',2); hook('grad','grad',2);
+hook('sz','sz',3); hook('rim','rim',2); hook('var','var',3); hook('ref','ref',2); hook('grad','grad',2);
 
-// ---------- 尺寸 ----------
-let W=1, H=1, dpr=1;
-let _lastW = 0, _lastH = 0;
+// ================= 尺寸 =================
+let W=1,H=1,dpr=1,_lw=0,_lh=0;
 function resize(){
-  dpr = Math.min(window.devicePixelRatio||1, 2);
-  const w = Math.floor(cv.clientWidth * dpr);
-  const h = Math.floor(cv.clientHeight * dpr);
-  if(w === _lastW && h === _lastH) return;   // 没变就别碰 canvas.width（一赋就会重建缓冲）
-  _lastW = w; _lastH = h; W = w; H = h;
-  cv.width = W; cv.height = H;
-  gl.viewport(0,0,W,H);
+  dpr = Math.min(window.devicePixelRatio||1,2);
+  const w=Math.floor(cv.clientWidth*dpr), h=Math.floor(cv.clientHeight*dpr);
+  if(w===_lw&&h===_lh) return;
+  _lw=w;_lh=h;W=w;H=h; cv.width=W; cv.height=H; gl.viewport(0,0,W,H);
 }
-window.addEventListener('resize', resize);
+window.addEventListener('resize',resize);
 
-// ---------- 渲染 ----------
-const FOV = 34, CAMZ = 3.05, RADIUS_WORLD = 0.62;
+// ================= 渲染 =================
+const FOV=34, CAMZ=3.05;
 
-function draw(now){
+function frame(now){
   resize();
+  const t = now*0.001;
 
   gl.clearColor(0.027,0.016,0.047,1);
-  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  gl.enable(gl.DEPTH_TEST);
-  gl.depthFunc(gl.LEQUAL);
-  gl.enable(gl.BLEND);
-  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
-  const t = now * 0.001;
-  const asp = W / H;
-  const proj = mPersp(FOV, asp, 0.1, 100);
-  const view = mLook([0,0,CAMZ],[0,0,0],[0,1,0]);
-  const rot  = mMul(mRotY(t*0.32), mRotX(0.16));
-  const model = mMul(rot, mScale(RADIUS_WORLD));
-  const mvp = mMul(mMul(proj,view), model);
+  const asp=W/H;
+  const proj=mPersp(FOV,asp,0.1,100);
+  const view=mLook([0,0,CAMZ],[0,0,0],[0,1,0]);
+  const rot=mMul(mRotY(t*0.42), mRotX(0.20));
 
-  // 屏幕半径（归一化到短边）：透视下 r_screen ≈ (R/z) / tan(fov/2) / (短边/2 归一)
-  const rNdc = (RADIUS_WORLD / CAMZ) / Math.tan(FOV*Math.PI/360);
-  const radiusNorm = rNdc * 0.5;   // 相对短边半宽
+  const R = ST.sz;                       // 世界半径 = 滑杆
+  const model=mMul(rot, mScale(R));
+  const mvp=mMul(mMul(proj,view),model);
+  // 屏幕半径（短边=1 的单位）
+  const rNdc = (R/CAMZ)/Math.tan(FOV*Math.PI/360);
+  const radiusNorm = rNdc*0.5;
 
-  // 共享 uniform 名
-  function setCommon(p, isFront){
-    gl.uniformMatrix4fv(gl.getUniformLocation(p,'uMVP'), false, mvp);
-    gl.uniformMatrix4fv(gl.getUniformLocation(p,'uModel'), false, model);
-    gl.uniform1f(gl.getUniformLocation(p,'uRim'), P.rim);
-    gl.uniform1f(gl.getUniformLocation(p,'uFaceVar'), P.faceVar);
-    gl.uniform1f(gl.getUniformLocation(p,'uGradK'), P.grad);
+  function setUni(p, modelM, mvpM){
+    gl.uniformMatrix4fv(gl.getUniformLocation(p,'uMVP'), false, mvpM);
+    gl.uniformMatrix4fv(gl.getUniformLocation(p,'uModel'), false, modelM);
+    gl.uniform1f(gl.getUniformLocation(p,'uRim'), ST.rim);
+    gl.uniform1f(gl.getUniformLocation(p,'uVar'), ST.var);
+    gl.uniform1f(gl.getUniformLocation(p,'uGrad'), ST.grad);
     gl.uniform2f(gl.getUniformLocation(p,'uRes'), W, H);
     gl.uniform1f(gl.getUniformLocation(p,'uRadius'), radiusNorm);
-    gl.uniform1f(gl.getUniformLocation(p,'uTime'), t);
   }
 
-  // ---- 层 A：背面（只画背朝我们的面）----
-  if(pBack){
-    gl.useProgram(pBack);
-    bindAttribs(pBack);
-    setCommon(pBack, false);
-    gl.cullFace(gl.FRONT);
-    gl.enable(gl.CULL_FACE);
-    gl.depthMask(true);
-    // 背面稍微缩小 + 往后推一点，制造"里面还有一层"的错位
-    const modelBack = mMul(mMul(rot, mScale(RADIUS_WORLD*0.78)), mTransZ(0.06));
-    const mvpBack = mMul(mMul(proj,view), modelBack);
-    gl.uniformMatrix4fv(gl.getUniformLocation(pBack,'uMVP'), false, mvpBack);
-    gl.uniformMatrix4fv(gl.getUniformLocation(pBack,'uModel'), false, modelBack);
-    gl.drawArrays(gl.TRIANGLES, 0, VCOUNT);
-  }
-
-  // ---- 层 B：正面（只画朝我们的面）----
+  // ★ 背面那层去掉了（它缩小一圈，自己就投出一条圆边 —— 跟渐变叠在一起就成了"色环"）
+  //   折射全部放在正面 shader 里按「方向」算，不靠第二个球。
   if(pFront){
-    gl.useProgram(pFront);
-    bindAttribs(pFront);
-    setCommon(pFront, true);
-    gl.uniform1f(gl.getUniformLocation(pFront,'uAlpha'), 0.30 + 0.62*(1.0-P.back));
-    gl.cullFace(gl.BACK);
-    gl.enable(gl.CULL_FACE);
+    gl.useProgram(pFront); bindAttribs(pFront);
+    setUni(pFront, model, mvp);
+    gl.uniform1f(gl.getUniformLocation(pFront,'uRefract'), ST.ref);
+    gl.disable(gl.CULL_FACE);
     gl.depthMask(false);
-    gl.drawArrays(gl.TRIANGLES, 0, VCOUNT);
+    gl.drawArrays(gl.TRIANGLES,0,VCOUNT);
   }
 
-  requestAnimationFrame(draw);
+  requestAnimationFrame(frame);
 }
 
-if(gl && pFront && pBack){
-  resize();
-  requestAnimationFrame(draw);
-}
+if(gl && pFront){ resize(); requestAnimationFrame(frame); }
 </script>
 </body>
 </html>
