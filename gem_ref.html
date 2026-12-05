@@ -205,38 +205,25 @@ void main(){
   vec3 Pb = P + T1 * max(tt, 0.0);
   vec3 Nb = normalize(Pb);                     // 背面法线（朝外）
 
-  // 第二次：宝石 → 空气 —— 这里分三路（色散 / 火彩）
-  //   红光折得少、蓝光折得多，三路方向不同 → 采到的颜色不同 → 每块面偏一个色。
-  vec3 NRm = -Nb;
-  float cI2 = clamp(-dot(T1, Nb), 0.0, 1.0);
+  // 第二次：宝石 → 空气
+  float cosI2 = clamp(-dot(T1, Nb), 0.0, 1.0);
+  float s2b   = uIOR * uIOR * (1.0 - cosI2 * cosI2);
+  vec3  R2    = reflect(T1, -Nb);
+  vec3  T2r   = refract(T1, -Nb, uIOR);
+  bool  tir2  = (dot(T2r, T2r) < 1e-6);
+  vec3  T2    = tir2 ? R2 : normalize(mix(T2r, R2, smoothstep(0.82, 1.0, s2b)));
 
-  float iR = uIOR - 0.10;
-  float sR = iR*iR*(1.0 - cI2*cI2);
-  vec3  tR = refract(T1, NRm, iR);
-  vec3  TR = (dot(tR,tR) < 1e-6) ? reflect(T1, NRm)
-                                : normalize(mix(tR, reflect(T1,NRm), smoothstep(0.82,1.0,sR)));
-
-  float iG = uIOR;
-  float sG = iG*iG*(1.0 - cI2*cI2);
-  vec3  tG = refract(T1, NRm, iG);
-  vec3  TG = (dot(tG,tG) < 1e-6) ? reflect(T1, NRm)
-                                : normalize(mix(tG, reflect(T1,NRm), smoothstep(0.82,1.0,sG)));
-
-  float iB = uIOR + 0.12;
-  float sB = iB*iB*(1.0 - cI2*cI2);
-  vec3  tB = refract(T1, NRm, iB);
-  vec3  TB = (dot(tB,tB) < 1e-6) ? reflect(T1, NRm)
-                                : normalize(mix(tB, reflect(T1,NRm), smoothstep(0.82,1.0,sB)));
-
-  // 外面那个世界（按方向取色）
+  // 外面的世界：一层从上到下的环境光（不然折出来还是黑的）
+  float ey = clamp(T2.y * 0.5 + 0.5, 0.0, 1.0);
   vec3 envLo = vec3(0.300, 0.270, 0.480);
   vec3 envHi = vec3(0.880, 0.860, 0.980);
-  vec3 eR = mix(envLo, envHi, smoothstep(0.0, 1.0, clamp(TR.y*0.5+0.5, 0.0, 1.0)));
-  vec3 eG = mix(envLo, envHi, smoothstep(0.0, 1.0, clamp(TG.y*0.5+0.5, 0.0, 1.0)));
-  vec3 eB = mix(envLo, envHi, smoothstep(0.0, 1.0, clamp(TB.y*0.5+0.5, 0.0, 1.0)));
-  vec3 env = vec3(eR.r, eG.g, eB.b);
+  vec3 env = mix(envLo, envHi, smoothstep(0.0, 1.0, ey));
+  // 侧面一点点偏红/偏青，让不同面读起来不一样
+  env += vec3(0.16, -0.02, 0.20) * clamp(T2.x, 0.0, 1.0)
+       + vec3(-0.02, 0.10, 0.16) * clamp(-T2.x, 0.0, 1.0);
 
-  env *= tir1 ? 0.72 : 1.0;
+  // 全反射的地方偏暗一点（像镜面）
+  env *= (tir1 || tir2) ? 0.72 : 1.0;
 
   // 只在「本面内部」透出来，靠近棱线的地方压回底色（棱线才看得见）
   // 【v17 · 别把底色扔掉】折射只"调制"底色（明暗 + 一点点色偏），不替换它。
