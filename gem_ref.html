@@ -313,9 +313,12 @@ function frame(now){
   const R = ST.sz;                       // 世界半径 = 滑杆
   const model=mMul(rot, mScale(R));
   const mvp=mMul(mMul(proj,view),model);
-  // 屏幕半径（短边=1 的单位）
+  // ★ 屏幕半径，单位 = 「屏幕短边 = 1」（跟片元里 px 的单位一致）
+  //   旧写法 rNdc*0.5 是错的：NDC 的 1 对应「半屏高」，不是「半个短边」。
+  //   竖屏时两者差一个 H/(2*min(W,H)) 的因子 → 球边界在代码眼里是 rr≈2.1，
+  //   于是"边缘一圈亮"被画到了球半径一半的地方，看起来就是个鸡蛋。
   const rNdc = (R/CAMZ)/Math.tan(FOV*Math.PI/360);
-  const radiusNorm = rNdc*0.5;
+  const radiusNorm = rNdc * (H/2) / Math.min(W, H);
 
   function setUni(p, modelM, mvpM){
     gl.uniformMatrix4fv(gl.getUniformLocation(p,'uMVP'), false, mvpM);
