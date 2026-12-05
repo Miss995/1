@@ -144,21 +144,25 @@ float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453123); }
 float h31(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
 
 void main(){
-  // ---------- 1) 底色：一段连续渐变（没有分段，就没有环） ----------
-  vec2 px = (gl_FragCoord.xy - 0.5*uRes) / min(uRes.x, uRes.y);
-  vec2 ctr = vec2(0.0, 0.050);
-  float r = clamp(length(px - ctr) / uRadius, 0.0, 1.0);
+  // ---------- 1) 底色：按「面的朝向」算（长在球上，不再是一个独立的圆） ----------
+  vec3 N = normalize(vNrmW);
+  vec3 V = normalize(vec3(0.0, 0.0, 3.05) - vPosW);   // 相机 → 该点
+  float facing = clamp(dot(N, V), 0.0, 1.0);
+  // 正对相机 = 亮，侧过去 = 暗。形状天然跟多面体一致
+  float lit = pow(facing, 1.45 * uGrad);
 
-  // 单一曲线：从中心白，到边缘深紫，中间全靠 pow 过渡
-  float k = pow(clamp(r, 0.0, 1.0), 1.25 * uGrad);
   vec3 white  = vec3(1.000, 0.975, 1.000);
   vec3 lilac  = vec3(0.760, 0.560, 0.960);
   vec3 violet = vec3(0.430, 0.210, 0.720);
-  vec3 deep   = vec3(0.240, 0.090, 0.470);
-  // 用两条"接在一起的二次曲线"也不行，改成一个 lerp 链条但平滑权重（pow 本身连续）
-  vec3 col = mix(white, lilac, smoothstep(0.00, 0.34, k));
-  col = mix(col, violet, smoothstep(0.34, 0.68, k));
-  col = mix(col, deep, smoothstep(0.68, 1.00, k));
+  vec3 deep   = vec3(0.190, 0.062, 0.380);
+  vec3 col = mix(deep, violet, smoothstep(0.00, 0.38, lit));
+  col = mix(col, lilac,  smoothstep(0.38, 0.74, lit));
+  col = mix(col, white,  smoothstep(0.74, 1.00, lit));
+
+  // 面内一点点极淡的球面渐变（权重很小，只让面不至于完全平）
+  vec2 px = (gl_FragCoord.xy - 0.5*uRes) / min(uRes.x, uRes.y);
+  float rr = clamp(length(px) / max(uRadius, 0.001), 0.0, 1.0);
+  col *= 1.0 - 0.16 * rr * rr;
 
   // ---------- 2) 面间差：每面一个固定偏移 ----------
   vec3 nid = floor(vNrmW*64.0 + 0.5);
@@ -186,12 +190,12 @@ void main(){
   col = mix(col, backCol, uRefract * innerMask * 0.85);
 
   // ---------- 4) 棱线：细 ----------
-  float w = 0.006 + 0.006 * r;
+  float w = 0.006 + 0.006 * rr;
   float rim = 1.0 - smoothstep(0.0, w, d);
   col = mix(col, vec3(0.97, 0.95, 1.00), rim * uRim);
 
   // ---------- 5) 边缘极淡的切边 ----------
-  col = mix(col, vec3(0.78,0.66,1.00), smoothstep(0.965,1.0,r)*0.18);
+  col = mix(col, vec3(0.78,0.66,1.00), smoothstep(0.965,1.0,rr)*0.18);
 
   gl_FragColor = vec4(col, 1.0);
 }
@@ -330,7 +334,7 @@ function frame(now){
     gl.useProgram(pFront); bindAttribs(pFront);
     setUni(pFront, model, mvp);
     gl.uniform1f(gl.getUniformLocation(pFront,'uRefract'), ST.ref);
-    gl.disable(gl.CULL_FACE);
+    gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
     gl.depthMask(false);
     gl.drawArrays(gl.TRIANGLES,0,VCOUNT);
   }
