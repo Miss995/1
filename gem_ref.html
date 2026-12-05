@@ -144,25 +144,21 @@ float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453123); }
 float h31(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
 
 void main(){
-  // ---------- 1) 底色：按「面的朝向」算（长在球上，不再是一个独立的圆） ----------
-  vec3 N = normalize(vNrmW);
-  vec3 V = normalize(vec3(0.0, 0.0, 3.05) - vPosW);   // 相机 → 该点
-  float facing = clamp(dot(N, V), 0.0, 1.0);
-  // 正对相机 = 亮，侧过去 = 暗。形状天然跟多面体一致
-  float lit = pow(facing, 1.45 * uGrad);
-
-  vec3 white  = vec3(1.000, 0.975, 1.000);
-  vec3 lilac  = vec3(0.760, 0.560, 0.960);
-  vec3 violet = vec3(0.430, 0.210, 0.720);
-  vec3 deep   = vec3(0.190, 0.062, 0.380);
-  vec3 col = mix(deep, violet, smoothstep(0.00, 0.38, lit));
-  col = mix(col, lilac,  smoothstep(0.38, 0.74, lit));
-  col = mix(col, white,  smoothstep(0.74, 1.00, lit));
-
-  // 面内一点点极淡的球面渐变（权重很小，只让面不至于完全平）
+  // ---------- 1) 底色：连续的内部渐变（不按面、不分段、没有交界） ----------
+  // 宝 14:48：颜色不是按面定的，是在后面渐变的 —— 面只是透明玻璃。
   vec2 px = (gl_FragCoord.xy - 0.5*uRes) / min(uRes.x, uRes.y);
-  float rr = clamp(length(px) / max(uRadius, 0.001), 0.0, 1.0);
-  col *= 1.0 - 0.16 * rr * rr;
+  vec2 ctr = vec2(0.0, 0.045);
+  float rr = clamp(length(px - ctr) / max(uRadius, 0.001), 0.0, 1.0);
+
+  // 一条高斯式衰减：中心 1，边缘趋 0，本身就是平滑的（没有坎、没有带）
+  float lit = exp(-2.85 * rr * rr * uGrad);
+
+  vec3 deep   = vec3(0.135, 0.040, 0.320);
+  vec3 purple = vec3(0.540, 0.285, 0.880);
+  vec3 white  = vec3(1.000, 0.980, 1.000);
+  vec3 col = mix(deep, white, lit);
+  // 中间叠一层钟形的紫（(1-t)t 两端都是 0，不会出带），让过渡带颜色而不是发灰
+  col = mix(col, purple, (1.0 - lit) * lit * 2.55);
 
   // ---------- 2) 面间差：每面一个固定偏移 ----------
   vec3 nid = floor(vNrmW*64.0 + 0.5);
