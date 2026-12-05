@@ -144,14 +144,16 @@ float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453123); }
 float h31(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
 
 void main(){
-  // ---------- 1) 底色：连续的内部渐变（不按面、不分段、没有交界） ----------
-  // 宝 14:48：颜色不是按面定的，是在后面渐变的 —— 面只是透明玻璃。
+  // ---------- 1) 底色：跟着球面走的内部光 ----------
+  // 之前用屏幕距离算 → 天生是一个圆盘贴在多面体上（球转它不转，一眼假）。
+  // 现在改成按球面方向算：光心在球的正前方偏上，往外沿球面衰减。
   vec2 px = (gl_FragCoord.xy - 0.5*uRes) / min(uRes.x, uRes.y);
-  vec2 ctr = vec2(0.0, 0.045);
-  float rr = clamp(length(px - ctr) / max(uRadius, 0.001), 0.0, 1.0);
+  float rr = clamp(length(px) / max(uRadius, 0.001), 0.0, 1.0);   // 只留作边缘/棱线宽度用
 
-  // 从头到尾一条曲线：rr=0 → 1，rr=1 → 0。压强只是把这条曲线拧陡/拧平。
-  float lit = pow(clamp(1.0 - rr, 0.0, 1.0), 0.55 * uGrad);
+  vec3 dirC = normalize(vPosW);                       // 球面方向（球心在原点）
+  vec3 heart = normalize(vec3(0.0, 0.18, 1.0));       // 光心方向
+  float d = clamp(dot(dirC, heart), 0.0, 1.0);
+  float lit = pow(d, 1.55 * uGrad);
 
   vec3 deep   = vec3(0.130, 0.038, 0.310);
   vec3 purple = vec3(0.500, 0.250, 0.830);
