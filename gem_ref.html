@@ -157,11 +157,11 @@ void main(){
   float dd = clamp(dot(dirC, heart), 0.0, 1.0);
   float lit = pow(dd, 2.1 * uGrad);
 
-  vec3 deep   = vec3(0.130, 0.038, 0.310);
-  vec3 purple = vec3(0.500, 0.250, 0.830);
-  vec3 lilac  = vec3(0.800, 0.640, 0.980);
-  vec3 white  = vec3(1.000, 0.980, 1.000);
-  // 三段「接替」，不是叠加 —— 叠加会画出环，接替不会
+  // 【v19 · 照 Soul Gem 那张鉴定书取的色】关键在 G 通道：参考图是"蓝里带灰"的淡紫，之前 G 太低 → 偏红发艳。
+  vec3 deep   = vec3(0.420, 0.360, 0.600);   // #6B5C99 最暗的面
+  vec3 purple = vec3(0.620, 0.550, 0.800);   // #9E8CCC 中间调
+  vec3 lilac  = vec3(0.860, 0.820, 0.950);   // #DBD1F2 亮面
+  vec3 white  = vec3(0.975, 0.965, 1.000);   // #F9F6FF 高光
   vec3 col = mix(deep, purple, smoothstep(0.00, 0.40, lit));
   col = mix(col, lilac,  smoothstep(0.40, 0.76, lit));
   col = mix(col, white,  smoothstep(0.76, 1.00, lit));
@@ -204,8 +204,8 @@ void main(){
 
   // 外面的世界：一层从上到下的环境光（不然折出来还是黑的）
   float ey = clamp(T2.y * 0.5 + 0.5, 0.0, 1.0);
-  vec3 envLo = vec3(0.20, 0.055, 0.400);
-  vec3 envHi = vec3(0.86, 0.70, 1.00);
+  vec3 envLo = vec3(0.300, 0.270, 0.480);
+  vec3 envHi = vec3(0.880, 0.860, 0.980);
   vec3 env = mix(envLo, envHi, smoothstep(0.0, 1.0, ey));
   // 侧面一点点偏红/偏青，让不同面读起来不一样
   env += vec3(0.16, -0.02, 0.20) * clamp(T2.x, 0.0, 1.0)
