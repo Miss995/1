@@ -150,10 +150,9 @@ void main(){
   vec2 px = (gl_FragCoord.xy - 0.5*uRes) / min(uRes.x, uRes.y);
   float rr = clamp(length(px) / max(uRadius, 0.001), 0.0, 1.0);   // 只留作边缘/棱线宽度用
 
-  vec3 dirC = normalize(vPosW);                       // 球面方向（球心在原点）
-  vec3 heart = normalize(vec3(0.0, 0.18, 1.0));       // 光心方向
-  float d = clamp(dot(dirC, heart), 0.0, 1.0);
-  float lit = pow(d, 1.55 * uGrad);
+  // 【v8 · 去掉亮核】宝 15:26：那个圆球跟宝石本身没关系，底色已经有体积了，不该再叠一个球。
+  //   所以这里不再算"光心方向点乘"，只留一个平底色；明暗交给棱线 + 面间差。
+  float lit = 0.58;
 
   vec3 deep   = vec3(0.130, 0.038, 0.310);
   vec3 purple = vec3(0.500, 0.250, 0.830);
