@@ -205,8 +205,11 @@ void main(){
   env *= (tir1 || tir2) ? 0.72 : 1.0;
 
   // 只在「本面内部」透出来，靠近棱线的地方压回底色（棱线才看得见）
-  float innerMask = smoothstep(0.02, 0.20, d);
-  col = mix(col, env, innerMask * 0.92);
+  // ⚠️ 这里必须只在紧贴棱线的一丝宽度内压掉。
+  //    之前写成 smoothstep(0.02, 0.20, d) → 每个三角形内部都变成"亮心+暗边"，
+  //    五六个三角形绕一个顶点，拼出来就是一圈星芒。
+  float innerMask = smoothstep(0.0, 0.030, d);
+  col = mix(col, env, innerMask * 0.95);
 
   // ---------- 4) 棱线：细 ----------
   float w = 0.006 + 0.006 * rr;
