@@ -279,13 +279,13 @@ void main(){
   float f1   = h31(vec3(ang * 4.7, 1.3, 2.1));
   float f2   = h31(vec3(ang * 11.3, 5.7, 8.9));
   float frag = mix(f1, f2, 0.42) * 0.75 + 0.25;      // 0.25..1.0，别一刀切没
-  float rim  = pow(1.0 - cosV, 2.1);                 // 只在掠射角起
+  float fireRim = pow(1.0 - cosV, 2.1);              // 只在掠射角起（改名避开下面棱线的 rim）
 
   vec3 fire = vec3(0.55 + 0.45 * sin(ang * 5.2 + 0.70),
                    0.50 + 0.50 * sin(ang * 5.2 + 2.60),
                    0.55 + 0.45 * sin(ang * 5.2 + 4.40));
   fire = fire * fire;                                // 拉开对比，成块不成环
-  col += fire * rim * frag * 1.25;
+  col += fire * fireRim * frag * 1.25;
 
   // ---------- 4) 棱线：细 ----------
   float w = 0.006 + 0.006 * rr;
