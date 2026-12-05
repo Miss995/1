@@ -222,6 +222,28 @@ void main(){
   env += vec3(0.16, -0.02, 0.20) * clamp(T2.x, 0.0, 1.0)
        + vec3(-0.02, 0.10, 0.16) * clamp(-T2.x, 0.0, 1.0);
 
+  // ---------- 色散（火彩）----------
+  //   ⚠️ 上一版错在：三路各自判全反射 → 一路折射一路反射 → 颜色当场劈成两半，整颗炸开。
+  //   正确做法：先统一判一次 TIR；进了全反射区三路都不分光。
+  //   而且只让红/蓝各自偏一点【亮度】，不换方向去采样 —— 这样有色偏，但不会把折射搞坏。
+  if (!tir2) {
+    float iR2 = uIOR - 0.075;
+    float iB2 = uIOR + 0.085;
+    vec3  tR2 = refract(T1, -Nb, iR2);
+    vec3  tB2 = refract(T1, -Nb, iB2);
+    bool  okR = (dot(tR2, tR2) > 1e-6);
+    bool  okB = (dot(tB2, tB2) > 1e-6);
+    if (okR && okB) {
+      vec3 DR = normalize(mix(tR2, R2, smoothstep(0.82, 1.0, iR2*iR2*(1.0-cosI2*cosI2))));
+      vec3 DB = normalize(mix(tB2, R2, smoothstep(0.82, 1.0, iB2*iB2*(1.0-cosI2*cosI2))));
+      float lR = dot(mix(envLo, envHi, smoothstep(0.0,1.0, clamp(DR.y*0.5+0.5, 0.0, 1.0))), vec3(0.3333));
+      float lB = dot(mix(envLo, envHi, smoothstep(0.0,1.0, clamp(DB.y*0.5+0.5, 0.0, 1.0))), vec3(0.3333));
+      // 幅度压得很小；只动红和蓝，绿保持原样
+      env.r = mix(env.r, env.r * (0.62 + 0.76 * lR), 0.85);
+      env.b = mix(env.b, env.b * (0.62 + 0.76 * lB), 0.85);
+    }
+  }
+
   // 全反射的地方偏暗一点（像镜面）
   env *= (tir1 || tir2) ? 0.72 : 1.0;
 
