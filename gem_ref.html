@@ -150,15 +150,17 @@ void main(){
   vec2 ctr = vec2(0.0, 0.045);
   float rr = clamp(length(px - ctr) / max(uRadius, 0.001), 0.0, 1.0);
 
-  // 一条高斯式衰减：中心 1，边缘趋 0，本身就是平滑的（没有坎、没有带）
-  float lit = exp(-2.85 * rr * rr * uGrad);
+  // 从头到尾一条曲线：rr=0 → 1，rr=1 → 0。压强只是把这条曲线拧陡/拧平。
+  float lit = pow(clamp(1.0 - rr, 0.0, 1.0), 0.55 * uGrad);
 
-  vec3 deep   = vec3(0.135, 0.040, 0.320);
-  vec3 purple = vec3(0.540, 0.285, 0.880);
+  vec3 deep   = vec3(0.130, 0.038, 0.310);
+  vec3 purple = vec3(0.500, 0.250, 0.830);
+  vec3 lilac  = vec3(0.800, 0.640, 0.980);
   vec3 white  = vec3(1.000, 0.980, 1.000);
-  vec3 col = mix(deep, white, lit);
-  // 中间叠一层钟形的紫（(1-t)t 两端都是 0，不会出带），让过渡带颜色而不是发灰
-  col = mix(col, purple, (1.0 - lit) * lit * 2.55);
+  // 三段「接替」，不是叠加 —— 叠加会画出环，接替不会
+  vec3 col = mix(deep, purple, smoothstep(0.00, 0.42, lit));
+  col = mix(col, lilac,  smoothstep(0.42, 0.78, lit));
+  col = mix(col, white,  smoothstep(0.78, 1.00, lit));
 
   // ---------- 2) 面间差：每面一个固定偏移 ----------
   vec3 nid = floor(vNrmW*64.0 + 0.5);
