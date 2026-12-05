@@ -68,6 +68,17 @@ function icosphere(subdiv){
 }
 
 const G = icosphere(1);   // 80 面，跟原来一致
+
+// ★ 形变：球 → 蛋（照 Soul Gem 那颗：竖长、中段最宽、上下各收一点）
+//   ⚠️ 必须放在「逐面算叉积拿法线」之前 —— 法线是从顶点算出来的，先变形法线才跟着变。
+//   不变形的话，圆球不管怎么折射都还是一团圆的（就是那个"肥皂块"的由来）。
+const SHAPE_Y = 1.26;
+function shapePt(p){
+  const y = p[1];
+  const w = 1.0 - 0.11 * y * y;    // 中段最宽、上下略收
+  return [p[0] * w, y * SHAPE_Y, p[2] * w];
+}
+for(let i = 0; i < G.v.length; i++) G.v[i] = shapePt(G.v[i]);
 const posArr=[], nrmArr=[], baryArr=[];
 for(const tri of G.f){
   const a=G.v[tri[0]], b=G.v[tri[1]], c=G.v[tri[2]];
