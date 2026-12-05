@@ -171,25 +171,27 @@ void main(){
   float fid = h31(nid);
   col *= 1.0 + (fid - 0.5) * uVar * 2.0;
 
-  // ---------- 3) 折射：透过去看后面那层结构 ----------
-  // 关键：偏移用「本面法线」，分区也用「方向」而不是屏幕距离 → 不会出环
-  vec3 nb = -normalize(vPosW);                 // 视线穿过球心后的方向（背面）
-  nb = normalize(nb + vNrmW * 0.22);            // 每个面把后面推歪一点 = 色散错位
-  // 背后结构：用方向做一个粗略的格子（球面上就是不规则的多边形块）
-  vec3 q = nb * 3.1;
-  vec3 cell = floor(q);
-  float backTone = h31(cell) * 0.5 + h31(cell*1.7) * 0.5;
-  // 格子的边界线 = 后面那层的棱，会随面错开
-  vec3 fq = fract(q) - 0.5;
-  float cellEdge = 1.0 - smoothstep(0.0, 0.09, min(min(abs(fq.x),abs(fq.y)),abs(fq.z)));
-
-  // 只在这个面「内部」透出来，靠近本面棱线的地方不透（这样不会圈）
+  // ---------- 3) 折射：透过前面的面，看见里面那层错开的刻面 ----------
+  // 做法：三组互不平行的平面在球里切块（在球面上就是一片不规则的多边形），
+  //       每个面按自己的法线把"看进去的方向"推歪一点 → 块与块之间错位。
   float d = min(min(vBary.x, vBary.y), vBary.z);
-  float innerMask = smoothstep(0.03, 0.26, d);
 
-  vec3 backCol = mix(vec3(0.30,0.12,0.52), vec3(0.58,0.36,0.86), backTone);
-  backCol += cellEdge * vec3(0.30,0.22,0.45) * 0.55;
-  col = mix(col, backCol, uRefract * innerMask * 0.85);
+  vec3 nb = normalize(-normalize(vPosW) + vNrmW * 0.30);   // 看进去的方向 + 按本面推开
+
+  float pa = dot(nb, normalize(vec3( 1.00,  0.35,  0.20)));
+  float pb = dot(nb, normalize(vec3(-0.40,  1.00,  0.30)));
+  float pc = dot(nb, normalize(vec3( 0.20, -0.50,  1.00)));
+  vec3 g = vec3(pa, pb, pc) * 3.6;                 // 3.6 = 里面那套刻面的密度
+  vec3 f = fract(g) - 0.5;
+  float innerEdge = 1.0 - smoothstep(0.0, 0.055, min(min(abs(f.x), abs(f.y)), abs(f.z)));
+  float innerTone = h31(floor(g) + 11.0);
+
+  vec3 innerCol = mix(vec3(0.26, 0.09, 0.46), vec3(0.64, 0.40, 0.94), innerTone);
+  innerCol += vec3(0.52, 0.42, 0.72) * innerEdge * 0.85;   // 里面那层的棱
+
+  // 只在「本面内部」透出来，靠近本面棱线的地方压掉（不然会和正面棱线打架）
+  float innerMask = smoothstep(0.02, 0.22, d);
+  col = mix(col, innerCol, uRefract * innerMask);
 
   // ---------- 4) 棱线：细 ----------
   float w = 0.006 + 0.006 * rr;
