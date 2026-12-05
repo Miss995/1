@@ -179,18 +179,28 @@ void main(){
   vec3 Nface = normalize(vNrmW);               // 本面的法线（平的）
   vec3 I = normalize(P - vec3(0.0, 0.0, 3.05));// 入射方向（相机 → 表面）
 
-  vec3 T1 = refract(I, Nface, 1.0 / uIOR);     // 空气 → 宝石
-  bool tir1 = (dot(T1, T1) < 1e-6);
-  if (tir1) T1 = reflect(I, Nface);
+  // 第一次：空气 → 宝石
+  float eta  = 1.0 / uIOR;
+  float cosI = clamp(dot(-I, Nface), 0.0, 1.0);
+  float s2   = eta * eta * (1.0 - cosI * cosI);      // sin²(折射角)
+  vec3  R1   = reflect(I, Nface);
+  vec3  T1r  = refract(I, Nface, eta);
+  bool  tir1 = (dot(T1r, T1r) < 1e-6);
+  // 临界角附近必须平滑过渡，硬切会在球顶（入射角≈90°）留下一圈"脏"的突变带
+  vec3 T1 = tir1 ? R1 : normalize(mix(T1r, R1, smoothstep(0.82, 1.0, s2)));
 
   // 从 P 沿着 T1 走到球背面：球心在原点，|P|=R，所以另一个交点在 t = -2(P·T1)
   float tt = -2.0 * dot(P, T1);
   vec3 Pb = P + T1 * max(tt, 0.0);
   vec3 Nb = normalize(Pb);                     // 背面法线（朝外）
 
-  vec3 T2 = refract(T1, -Nb, uIOR);            // 宝石 → 空气（法线要朝内）
-  bool tir2 = (dot(T2, T2) < 1e-6);
-  if (tir2) T2 = reflect(T1, -Nb);
+  // 第二次：宝石 → 空气
+  float cosI2 = clamp(-dot(T1, Nb), 0.0, 1.0);
+  float s2b   = uIOR * uIOR * (1.0 - cosI2 * cosI2);
+  vec3  R2    = reflect(T1, -Nb);
+  vec3  T2r   = refract(T1, -Nb, uIOR);
+  bool  tir2  = (dot(T2r, T2r) < 1e-6);
+  vec3  T2    = tir2 ? R2 : normalize(mix(T2r, R2, smoothstep(0.82, 1.0, s2b)));
 
   // 外面的世界：一层从上到下的环境光（不然折出来还是黑的）
   float ey = clamp(T2.y * 0.5 + 0.5, 0.0, 1.0);
