@@ -150,18 +150,21 @@ void main(){
   vec2 px = (gl_FragCoord.xy - 0.5*uRes) / min(uRes.x, uRes.y);
   float rr = clamp(length(px) / max(uRadius, 0.001), 0.0, 1.0);   // 只留作边缘/棱线宽度用
 
-  // 【v8 · 去掉亮核】宝 15:26：那个圆球跟宝石本身没关系，底色已经有体积了，不该再叠一个球。
-  //   所以这里不再算"光心方向点乘"，只留一个平底色；明暗交给棱线 + 面间差。
-  float lit = 0.58;
+  // 【v11】uRadius 换算修好之后，重新用「球面方向」做体积：
+  //   投影到屏幕是椭的（不是圆），而且跟着球转 —— 读起来是"光在球里"。
+  vec3 dirC  = normalize(vPosW);
+  vec3 heart = normalize(vec3(0.0, 0.22, 1.0));
+  float dd = clamp(dot(dirC, heart), 0.0, 1.0);
+  float lit = pow(dd, 2.1 * uGrad);
 
   vec3 deep   = vec3(0.130, 0.038, 0.310);
   vec3 purple = vec3(0.500, 0.250, 0.830);
   vec3 lilac  = vec3(0.800, 0.640, 0.980);
   vec3 white  = vec3(1.000, 0.980, 1.000);
   // 三段「接替」，不是叠加 —— 叠加会画出环，接替不会
-  vec3 col = mix(deep, purple, smoothstep(0.00, 0.42, lit));
-  col = mix(col, lilac,  smoothstep(0.42, 0.78, lit));
-  col = mix(col, white,  smoothstep(0.78, 1.00, lit));
+  vec3 col = mix(deep, purple, smoothstep(0.00, 0.40, lit));
+  col = mix(col, lilac,  smoothstep(0.40, 0.76, lit));
+  col = mix(col, white,  smoothstep(0.76, 1.00, lit));
 
   // ---------- 2) 面间差：每面一个固定偏移 ----------
   vec3 nid = floor(vNrmW*64.0 + 0.5);
