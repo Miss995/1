@@ -25,7 +25,7 @@
   <div class="row"><span>大小</span><input id="s_sz" type="range" min="0.35" max="0.95" step="0.005" value="0.60"><span id="v_sz">0.600</span></div>
   <div class="row"><span>棱线</span><input id="s_rim" type="range" min="0" max="1" step="0.01" value="0.45"><span id="v_rim">0.45</span></div>
   <div class="row"><span>面间差</span><input id="s_var" type="range" min="0" max="0.3" step="0.005" value="0.07"><span id="v_var">0.070</span></div>
-  <div class="row"><span>折射</span><input id="s_ref" type="range" min="0" max="1" step="0.01" value="0.65"><span id="v_ref">0.65</span></div>
+  <div class="row"><span>折射率</span><input id="s_ref" type="range" min="1.0" max="2.6" step="0.01" value="1.55"><span id="v_ref">1.55</span></div>
   <div class="row"><span>渐压强</span><input id="s_grad" type="range" min="0.3" max="2.0" step="0.05" value="1.00"><span id="v_grad">1.00</span></div>
 </div>
 <script>
@@ -134,7 +134,7 @@ varying vec3 vNrmW;
 varying vec3 vPosW;
 uniform float uRim;
 uniform float uVar;
-uniform float uRefract;
+uniform float uIOR;
 uniform float uGrad;
 uniform vec2  uRes;
 uniform float uRadius;
@@ -171,31 +171,42 @@ void main(){
   float fid = h31(nid);
   col *= 1.0 + (fid - 0.5) * uVar * 2.0;
 
-  // ---------- 3) 折射：透过前面的面，看见里面那层错开的刻面 ----------
-  // 做法：三组互不平行的平面在球里切块（在球面上就是一片不规则的多边形），
-  //       每个面按自己的法线把"看进去的方向"推歪一点 → 块与块之间错位。
+  // ---------- 3) 真折射：进面折一次 → 穿到背面 → 出去再折一次 → 看外面的世界 ----------
+  // 每个面用自己的「面法线」，所以每块面透出来的位置都不同 —— 错位是算出来的，不是画出来的。
   float d = min(min(vBary.x, vBary.y), vBary.z);
 
-  vec3 nb = normalize(-normalize(vPosW) + vNrmW * 0.30);   // 看进去的方向 + 按本面推开
+  vec3 P = vPosW;                              // 球面上的点（球心在原点）
+  vec3 Nface = normalize(vNrmW);               // 本面的法线（平的）
+  vec3 I = normalize(P - vec3(0.0, 0.0, 3.05));// 入射方向（相机 → 表面）
 
-  float pa = dot(nb, normalize(vec3( 1.00,  0.35,  0.20)));
-  float pb = dot(nb, normalize(vec3(-0.40,  1.00,  0.30)));
-  float pc = dot(nb, normalize(vec3( 0.20, -0.50,  1.00)));
-  // 【v13 · 不要线】里面那层就是几块深浅不同的区域 —— 不画任何棱。
-  //   块与块之间的边由颜色差自己分出来；画线会立刻变成渔网。
-  vec3 g = vec3(pa, pb, pc) * 1.7;                 // 1.7 = 块的大小（越小块越大）
-  float innerTone = h31(floor(g) + 11.0);
+  vec3 T1 = refract(I, Nface, 1.0 / uIOR);     // 空气 → 宝石
+  bool tir1 = (dot(T1, T1) < 1e-6);
+  if (tir1) T1 = reflect(I, Nface);
 
-  vec3 innerCol = mix(vec3(0.235, 0.075, 0.430), vec3(0.640, 0.400, 0.950), innerTone);
-  // 让它有一点点方向感，不至于像随机色块
-  innerCol *= 0.90 + 0.20 * clamp(dot(nb, normalize(vec3(0.2, 0.5, 1.0))), 0.0, 1.0);
+  // 从 P 沿着 T1 走到球背面：球心在原点，|P|=R，所以另一个交点在 t = -2(P·T1)
+  float tt = -2.0 * dot(P, T1);
+  vec3 Pb = P + T1 * max(tt, 0.0);
+  vec3 Nb = normalize(Pb);                     // 背面法线（朝外）
 
-  // 只在「本面内部」透出来，靠近本面棱线的地方压掉（不然会和正面棱线打架）
-  float innerMask = smoothstep(0.02, 0.22, d);
-  // 【v14 · 整个关掉】宝 16:18：先删干净，折射要什么样另说。
-  //   块与块的颜色差会自己显出边界，看起来还是"线"——所以想干净就不能留块。
-  // col = mix(col, innerCol, uRefract * innerMask);
-  innerCol *= 0.0; innerMask *= 0.0;   // 保留变量，避免未使用告警
+  vec3 T2 = refract(T1, -Nb, uIOR);            // 宝石 → 空气（法线要朝内）
+  bool tir2 = (dot(T2, T2) < 1e-6);
+  if (tir2) T2 = reflect(T1, -Nb);
+
+  // 外面的世界：一层从上到下的环境光（不然折出来还是黑的）
+  float ey = clamp(T2.y * 0.5 + 0.5, 0.0, 1.0);
+  vec3 envLo = vec3(0.20, 0.055, 0.400);
+  vec3 envHi = vec3(0.86, 0.70, 1.00);
+  vec3 env = mix(envLo, envHi, smoothstep(0.0, 1.0, ey));
+  // 侧面一点点偏红/偏青，让不同面读起来不一样
+  env += vec3(0.16, -0.02, 0.20) * clamp(T2.x, 0.0, 1.0)
+       + vec3(-0.02, 0.10, 0.16) * clamp(-T2.x, 0.0, 1.0);
+
+  // 全反射的地方偏暗一点（像镜面）
+  env *= (tir1 || tir2) ? 0.72 : 1.0;
+
+  // 只在「本面内部」透出来，靠近棱线的地方压回底色（棱线才看得见）
+  float innerMask = smoothstep(0.02, 0.20, d);
+  col = mix(col, env, innerMask * 0.92);
 
   // ---------- 4) 棱线：细 ----------
   float w = 0.006 + 0.006 * rr;
@@ -281,7 +292,7 @@ function bindAttribs(p){
 }
 
 // ================= 参数 =================
-const ST = { sz:0.60, rim:0.45, var:0.07, ref:0.65, grad:1.00 };
+const ST = { sz:0.60, rim:0.45, var:0.07, ref:1.55, grad:1.00 };
 function hook(id,key,dec){
   const s=document.getElementById('s_'+id), v=document.getElementById('v_'+id);
   if(!s) return;
@@ -344,7 +355,7 @@ function frame(now){
   if(pFront){
     gl.useProgram(pFront); bindAttribs(pFront);
     setUni(pFront, model, mvp);
-    gl.uniform1f(gl.getUniformLocation(pFront,'uRefract'), ST.ref);
+    gl.uniform1f(gl.getUniformLocation(pFront,'uIOR'), ST.ref);
     gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
     gl.depthMask(false);
     gl.drawArrays(gl.TRIANGLES,0,VCOUNT);
