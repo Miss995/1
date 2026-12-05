@@ -233,6 +233,21 @@ void main(){
   col *= 0.70 + 0.62 * envLum;      // 每块面按自己的折射结果明暗错开
   col += envTint * 0.30;            // 一点色偏，不至于全灰
 
+  // ---------- 3.5) 表面反射：这一层才是"宝石"和"肥皂"的分界 ----------
+  vec3 camPos = vec3(0.0, 0.0, 3.05);
+  vec3 Vdir = normalize(camPos - P);
+  float cosV = clamp(dot(Nface, Vdir), 0.0, 1.0);
+
+  // ① 菲涅尔：掠射角（边缘）反射强 → 轮廓一圈亮，这是最关键的"硬"
+  float F = 0.04 + 0.96 * pow(1.0 - cosV, 5.0);
+  col = mix(col, vec3(0.93, 0.91, 1.00), F * 0.88);
+
+  // ② 镜面高光：面法线是平的，所以只有几块面会被点亮 → 像切面上各有一个白点
+  vec3 Ldir = normalize(vec3(0.36, 0.72, 0.58));
+  vec3 Hv   = normalize(Ldir + Vdir);
+  float spec = pow(clamp(dot(Nface, Hv), 0.0, 1.0), 150.0);
+  col += vec3(1.0, 0.985, 1.0) * spec * 1.35;
+
   // ---------- 4) 棱线：细 ----------
   float w = 0.006 + 0.006 * rr;
   float rim = 1.0 - smoothstep(0.0, w, d);
