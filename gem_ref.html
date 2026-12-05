@@ -192,7 +192,10 @@ void main(){
 
   // 只在「本面内部」透出来，靠近本面棱线的地方压掉（不然会和正面棱线打架）
   float innerMask = smoothstep(0.02, 0.22, d);
-  col = mix(col, innerCol, uRefract * innerMask);
+  // 【v14 · 整个关掉】宝 16:18：先删干净，折射要什么样另说。
+  //   块与块的颜色差会自己显出边界，看起来还是"线"——所以想干净就不能留块。
+  // col = mix(col, innerCol, uRefract * innerMask);
+  innerCol *= 0.0; innerMask *= 0.0;   // 保留变量，避免未使用告警
 
   // ---------- 4) 棱线：细 ----------
   float w = 0.006 + 0.006 * rr;
